@@ -1324,6 +1324,10 @@ function renderRecipients(el) {
                         <input type="tel" value="${esc(r.phone || '')}" placeholder="מספר טלפון" oninput="updateRecipient(${r.id},'phone',this.value)" style="direction:ltr;text-align:right;">
                         <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72"/></svg>
                     </div>
+                    <div class="input-wrap">
+                        <input type="email" value="${esc(r.email || '')}" placeholder="אימייל לקבלת העתק חתום" aria-label="אימייל של הנמען" oninput="updateRecipient(${r.id},'email',this.value.trim())" style="direction:ltr;text-align:right;">
+                        <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>
+                    </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:6px;padding-right:10px;border-right:1px solid var(--border);">
                     <div style="width:8px;height:8px;border-radius:50%;background:${c.fill};"></div>
@@ -2211,6 +2215,18 @@ function renderSend(el) {
                         <label class="form-label">תאריך תפוגה (אופציונלי)</label>
                         <input type="date" class="form-input" id="docExpiry" style="direction:ltr;text-align:right;">
                     </div>
+                    ${DM.recipients.length > 1 ? `<div class="form-group">
+                        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.88em;">
+                            <input type="checkbox" id="docSigningOrder" ${DM._signingOrder ? 'checked' : ''} onchange="DM._signingOrder=this.checked" style="margin-top:3px;">
+                            <span><b>חתימה לפי הסדר</b><br><span style="color:var(--text-light);">כל נמען חותם בתורו</span></span>
+                        </label>
+                    </div>` : ''}
+                    <div class="form-group">
+                        <label class="form-label" for="docCcEmails">העתק חתום לכתובות נוספות</label>
+                        <input type="text" class="form-input" id="docCcEmails" value="${esc(DM._ccEmails || '')}" onchange="DM._ccEmails=this.value" placeholder="name@example.com, other@example.com" style="direction:ltr;text-align:right;">
+                        <div style="font-size:0.75em;color:var(--text-light);margin-top:4px;">עד 5 כתובות, מופרדות בפסיק</div>
+                    </div>
+                    <div style="font-size:0.78em;color:var(--text-light);background:var(--bg);padding:8px 10px;border-radius:8px;">העתק חתום יישלח אליך במייל</div>
                 </div>
                 ${DM.recipients.length > 0 ? `<div style="margin-top:12px;text-align:center;">
                     <button class="btn-link" onclick="createLinkOnly()" style="font-size:0.85em;color:var(--primary);background:none;border:none;cursor:pointer;font-weight:600;font-family:var(--font);">צור קישור לשיתוף ללא שליחה</button>
@@ -2238,6 +2254,8 @@ function createLinkOnly() {
             createdAt: now,
             createdBy: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.email : '',
             ownerUid: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.uid : '',
+            signingOrder: !!(DM._signingOrder && DM.recipients.length > 1),
+            ccEmails: _readCcEmails(),
             _fromTemplate: !!DM._fromTemplate,
             templateId: DM._templateId || null,
             audit: [{ action: 'created', time: now, detail: 'המסמך נוצר (קישור ללא שליחה)' }]
@@ -2368,6 +2386,17 @@ function saveAsTemplateFromDoc(docId) {
     toast('התבנית נשמרה בהצלחה!');
 }
 
+function _readCcEmails() {
+    const el = document.getElementById('docCcEmails');
+    const raw = (el && el.value) || DM._ccEmails || '';
+    const out = [];
+    for (const part of String(raw).split(/[\s,;]+/)) {
+        const e = part.trim().toLowerCase();
+        if (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(e) && !out.includes(e)) out.push(e);
+    }
+    return out.slice(0, 5);
+}
+
 // ==================== SEND DOCUMENT ====================
 let _sendingDoc = false;
 function sendDocument() {
@@ -2397,6 +2426,8 @@ function sendDocument() {
             createdBy: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.email : '',
             ownerUid: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.uid : '',
             expiresAt: expiryInput && expiryInput.value ? new Date(expiryInput.value).toISOString() : null,
+            signingOrder: !!(DM._signingOrder && DM.recipients.length > 1),
+            ccEmails: _readCcEmails(),
             _fromTemplate: !!DM._fromTemplate,
             templateId: DM._templateId || null,
             audit: [{ action: 'created', time: now, detail: 'המסמך נוצר' }, { action: 'sent', time: now, detail: `נשלח ל-${DM.recipients.length} נמענים` }]
@@ -2408,13 +2439,15 @@ function sendDocument() {
         // Save to Firebase for cross-browser signing
         if (typeof firebaseSaveDoc === 'function') {
             firebaseSaveDoc(doc).then(ok => {
-                if (ok) console.log('Document saved to Firebase');
+                // Signing order: the first signer also gets the link by email when they have one
+                if (ok && doc.signingOrder) smoovMail('turn', doc);
             });
         }
 
-        // WhatsApp notifications
+        // WhatsApp notifications (with a signing order only the first signer gets a link now)
         const msg = document.getElementById('sendMessage')?.value || '';
-        DM.recipients.forEach(r => {
+        DM.recipients.forEach((r, idx) => {
+            if (doc.signingOrder && idx > 0) return;
             if (r.phone) {
                 const phone = r.phone.replace(/[^0-9]/g, '');
                 if (phone.length >= 9) {
@@ -2766,6 +2799,27 @@ function renderSignView(el) {
             </div>
         </div>`;
         return;
+    }
+
+    // Signing order: a signer whose turn has not come yet sees who signs before them.
+    if (isSignerView && signerRecipient && doc.signingOrder && !isComplete) {
+        const list = doc.recipients || [];
+        const myIdx = list.indexOf(signerRecipient);
+        const before = list.slice(0, Math.max(0, myIdx)).filter(r => !r.signed);
+        if (before.length) {
+            el.innerHTML = `<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#eff6ff 0%,#f0f9ff 100%);padding:40px 20px;text-align:center;">
+                <div style="background:white;border-radius:20px;padding:36px 28px;max-width:460px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,0.08);">
+                    <div style="width:64px;height:64px;background:#2563eb;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;">
+                        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                    </div>
+                    <h2 style="font-size:1.35em;font-weight:800;color:#1e293b;margin-bottom:8px;text-wrap:balance;">המסמך ממתין לחותמים הקודמים</h2>
+                    <p style="color:#64748b;font-size:0.92em;margin-bottom:6px;">${esc(doc.fileName || 'מסמך')}</p>
+                    <p style="color:#475569;font-size:0.9em;margin-bottom:6px;text-wrap:balance;">לפניך בתור: ${esc(before.map(r => r.name || 'נמען').join(', '))}</p>
+                    <p style="color:#94a3b8;font-size:0.85em;text-wrap:balance;">${signerRecipient.email ? 'כשיגיע תורך נשלח אליך מייל עם הקישור' : 'כשיגיע תורך אפשר לפתוח שוב את אותו הקישור'}</p>
+                </div>
+            </div>`;
+            return;
+        }
     }
 
     const myFields = isSignerView && signerRecipient
@@ -3133,7 +3187,7 @@ function confirmRefuseSign(docId) {
         addAudit(doc, 'refused', detail);
         doc.refusedAt = new Date().toISOString();
         save();
-        syncDocToFirebase(doc);
+        syncDocToFirebase(doc).then(ok => { if (ok) smoovMail('refused', doc); });
     }
     const modal = document.getElementById('refuseSignModal');
     if (modal) modal.remove();
@@ -3159,12 +3213,30 @@ function sendReminder(docId, recipientId) {
 
 // Download signed document as PDF (html2pdf.js - pixel-perfect DOM rendering with RTL support)
 async function downloadSignedPDF(docId) {
-    console.log('[PDF] downloadSignedPDF called:', docId);
     const doc = DM.docs.find(d => d.id === docId);
-    if (!doc) { console.log('[PDF] doc not found'); toast('אין מסמך להורדה', 'error'); return; }
+    if (!doc) { toast('אין מסמך להורדה', 'error'); return; }
     // Form-type docs use dedicated form PDF generator
     if (doc.type === 'form') { downloadFormPDF(docId); return; }
+    toast('מכין PDF להורדה...', 'info');
+    try {
+        const pdf = await buildSignedPdf(doc);
+        if (!pdf) { toast('אין מסמך להורדה', 'error'); return; }
+        pdf.save((doc.fileName || 'signed-document').replace(/\.pdf$/i, '') + '.pdf');
+        toast('ה-PDF הורד בהצלחה!');
+    } catch (err) {
+        console.error('[PDF] generation error:', err);
+        toast(err && err.message === 'jspdf' ? 'ספריית PDF לא נטענה - נסה לרענן את הדף' : 'שגיאה בהורדת הקובץ: ' + (err.message || err), 'error');
+    }
+}
 
+// Builds the signed PDF (page images + filled fields + a closing certificate page) and returns the jsPDF
+// object, or null when the page images are missing. Used by the download button and by the completion email.
+async function buildSignedPdf(doc) {
+    if (doc.type === 'form') {
+        const fp = await generateFormPDF(doc);
+        await _appendCertificatePage(fp, doc);
+        return fp;
+    }
     // Ensure images are loaded (may have been stripped from memory)
     if (!doc.docImage || (doc.pageHeights && doc.pageHeights.length > 1 && (!doc.docPages || doc.docPages.length < 2))) {
         const imgs = await idbLoadImages(docId);
@@ -3174,11 +3246,8 @@ async function downloadSignedPDF(docId) {
             if (chunks && chunks.docImage) { doc.docImage = chunks.docImage; doc.docPages = chunks.docPages || []; }
         }
     }
-    if (!doc.docImage) { console.log('[PDF] no docImage after load attempt'); toast('אין מסמך להורדה', 'error'); return; }
-    console.log('[PDF] starting generation, pages:', doc.docPages ? doc.docPages.length : 0, 'pageHeights:', (doc.pageHeights || []).length, 'docImage length:', doc.docImage.length);
-    toast('מכין PDF להורדה...', 'info');
-
-    try {
+    if (!doc.docImage) return null;
+    {
         const EDITOR_W = 800;
         const hasMultiPage = doc.docPages && doc.docPages.length > 1;
         const pageHeights = doc.pageHeights || [];
@@ -3232,7 +3301,7 @@ async function downloadSignedPDF(docId) {
                 jsPDF = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
             } catch (e) { console.error('[PDF] dynamic jsPDF load failed:', e); }
         }
-        if (!jsPDF) { console.error('[PDF] jsPDF not found after fallback!'); toast('ספריית PDF לא נטענה - נסה לרענן את הדף', 'error'); return; }
+        if (!jsPDF) throw new Error('jspdf');
 
         let pdf = null;
         let yAccum = 0;
@@ -3303,14 +3372,126 @@ async function downloadSignedPDF(docId) {
             yAccum += pgH_editor;
         }
 
-        if (pdf) {
-            pdf.save((doc.fileName || 'signed-document').replace(/\.pdf$/i, '') + '.pdf');
-            toast('ה-PDF הורד בהצלחה!');
-        }
-    } catch (err) {
-        console.error('[PDF] generation error:', err);
-        toast('שגיאה בהורדת הקובץ: ' + (err.message || err), 'error');
+        if (pdf) await _appendCertificatePage(pdf, doc);
+        return pdf;
     }
+}
+
+// ==================== CERTIFICATE PAGE ====================
+// A closing page with the document details, every recipient and the activity log, drawn on a canvas
+// (the browser shapes Hebrew correctly, jsPDF's built-in fonts do not) and added as an image page.
+const _AUDIT_LABELS = {
+    created: 'נוצר', sent: 'נשלח', viewed: 'נצפה', signed: 'נחתם', completed: 'הושלם', refused: 'נדחה',
+    reminder: 'תזכורת', mail_sent: 'נשלח במייל', webhook: 'נשלח למערכת חיצונית', webhook_error: 'שליחה למערכת חיצונית', saved: 'נשמר'
+};
+async function _appendCertificatePage(pdf, doc) {
+    try {
+        const W = 1240, H = 1754, M = 90;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#12325e'; ctx.fillRect(0, 0, W, 150);
+        ctx.direction = 'rtl'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        const font = (w, s) => `${w} ${s}px Heebo, "Segoe UI", Arial, sans-serif`;
+        ctx.fillStyle = '#ffffff'; ctx.font = font(800, 44); ctx.fillText('אישור חתימה דיגיטלית', W - M, 62);
+        ctx.font = font(400, 24); ctx.fillText('SmoovSign · smoovsign.com', W - M, 112);
+        const fmt = iso => { try { return iso ? new Date(iso).toLocaleString('he-IL') : ''; } catch (e) { return ''; } };
+        const fit = (t, max) => { t = String(t || ''); while (t.length > 3 && ctx.measureText(t).width > max) t = t.slice(0, -2); return t; };
+        let y = 220;
+        const row = (label, value) => {
+            ctx.fillStyle = '#64748b'; ctx.font = font(600, 24); ctx.fillText(label, W - M, y);
+            ctx.fillStyle = '#0f172a'; ctx.font = font(400, 24); ctx.fillText(fit(value, W - 2 * M - 230), W - M - 230, y);
+            y += 44;
+        };
+        row('שם המסמך', doc.fileName || doc.formTitle || 'מסמך');
+        row('מזהה מסמך', doc.id);
+        row('נוצר', fmt(doc.createdAt));
+        row('סטטוס', doc.status === 'completed' ? 'הושלם, כל הנמענים חתמו' : 'בתהליך חתימה');
+        if (doc.completedAt) row('הושלם', fmt(doc.completedAt));
+        y += 20;
+        const heading = t => { ctx.fillStyle = '#12325e'; ctx.font = font(800, 30); ctx.fillText(t, W - M, y); y += 18; ctx.fillStyle = '#e2e8f0'; ctx.fillRect(M, y, W - 2 * M, 2); y += 40; };
+        heading('נמענים');
+        for (const r of (doc.recipients || [])) {
+            if (y > H - 300) break;
+            ctx.fillStyle = r.signed ? '#16a34a' : '#f59e0b'; ctx.font = font(700, 24);
+            ctx.fillText(r.signed ? 'חתם/ה' : 'ממתין/ה', W - M, y);
+            ctx.fillStyle = '#0f172a'; ctx.font = font(600, 24);
+            const who = [r.name || 'נמען', r.email || '', r.phone || ''].filter(Boolean).join(' · ');
+            ctx.fillText(fit(who, 640), W - M - 140, y);
+            ctx.fillStyle = '#64748b'; ctx.font = font(400, 22); ctx.textAlign = 'left';
+            ctx.fillText(fmt(r.signedAt), M, y); ctx.textAlign = 'right';
+            y += 42;
+        }
+        y += 20;
+        heading('יומן פעולות');
+        const audit = (doc.audit || []).slice(-24);
+        for (const a of audit) {
+            if (y > H - 120) break;
+            ctx.fillStyle = '#334155'; ctx.font = font(700, 21);
+            ctx.fillText(_AUDIT_LABELS[a.action] || a.action || '', W - M, y);
+            ctx.fillStyle = '#0f172a'; ctx.font = font(400, 21);
+            ctx.fillText(fit(a.detail || '', 700), W - M - 170, y);
+            ctx.fillStyle = '#64748b'; ctx.textAlign = 'left'; ctx.fillText(fmt(a.time), M, y); ctx.textAlign = 'right';
+            y += 36;
+        }
+        ctx.fillStyle = '#94a3b8'; ctx.font = font(400, 20); ctx.textAlign = 'center';
+        ctx.fillText('המסמך נחתם באמצעות SmoovSign. הזמנים מוצגים לפי שעון ישראל.', W / 2, H - 60);
+        // Same size as the document's own pages, so the PDF stays uniform.
+        const pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+        pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
+        const scale = Math.min(pw / W, ph / H);
+        pdf.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', (pw - W * scale) / 2, (ph - H * scale) / 2, W * scale, H * scale);
+    } catch (e) { console.warn('[PDF] certificate page skipped:', e); }
+}
+
+// ==================== EMAIL (SmoovSign mailer) ====================
+// The browser only asks. The mailer re-reads the document, checks the owner and decides who gets the mail,
+// once per document event. See mailer/functions/index.js.
+const SMOOV_MAIL_URL = 'https://europe-west1-crazy-crm.cloudfunctions.net/smoovsignMail';
+async function smoovMail(kind, doc, extra) {
+    if (!doc || !doc.id || String(doc.id).startsWith('tpl_')) return false;
+    try {
+        const resp = await fetch(SMOOV_MAIL_URL, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ docId: doc.id, kind }, extra || {}))
+        });
+        const j = await resp.json().catch(() => ({}));
+        return !!(resp.ok && j.ok);
+    } catch (e) { console.warn('[mail]', kind, e); return false; }
+}
+function _pdfToBase64(pdf) {
+    const uri = pdf.output('datauristring');
+    return uri.slice(uri.indexOf(',') + 1);
+}
+const _completionMailBusy = {};
+async function sendCompletionMail(doc) {
+    if (!doc || doc.status !== 'completed' || _completionMailBusy[doc.id]) return false;
+    if ((doc.audit || []).some(a => a.action === 'mail_sent')) return true;
+    _completionMailBusy[doc.id] = true;
+    try {
+        const pdf = await buildSignedPdf(doc);
+        if (!pdf) return false;
+        const ok = await smoovMail('completed', doc, { pdf: _pdfToBase64(pdf) });
+        if (ok) {
+            addAudit(doc, 'mail_sent', 'העתק חתום נשלח במייל לבעל המסמך ולנמענים');
+            save(); syncDocToFirebase(doc, { silent: true });
+        }
+        return ok;
+    } catch (e) { console.warn('[mail] completion', e); return false; }
+    finally { _completionMailBusy[doc.id] = false; }
+}
+// Owner safety net: if the last signer closed the page before the mail went out, the owner's
+// dashboard sends it on the next visit (documents completed in the last 3 days, two per visit).
+let _mailBackfillDone = false;
+function backfillCompletionMails() {
+    if (_mailBackfillDone || typeof smoovCurrentUser === 'undefined' || !smoovCurrentUser) return;
+    _mailBackfillDone = true;
+    const me = (smoovCurrentUser.email || '').toLowerCase();
+    const due = DM.docs.filter(d => !d._deleted && d.status === 'completed' && d.completedAt
+        && Date.now() - new Date(d.completedAt).getTime() < 3 * 86400000
+        && String(d.createdBy || '').toLowerCase() === me
+        && !(d.audit || []).some(a => a.action === 'mail_sent')).slice(0, 2);
+    (async () => { for (const d of due) await sendCompletionMail(d); })();
 }
 
 // Fallback: jsPDF with manual canvas drawing (used if html2pdf.js not loaded)
@@ -4171,6 +4352,10 @@ function completeSign(docId) {
         const myFields = assignedFields.length > 0 ? assignedFields : (doc.fields || []).filter(f => !f.fixed);
         const myUnfilled = myFields.filter(f => f.required && !f.signedValue && !f.value);
         if (myUnfilled.length > 0) { toast(`נותרו ${myUnfilled.length} שדות חובה`, 'error'); return; }
+        if (doc.signingOrder) {
+            const idx = doc.recipients.indexOf(signerRecipient);
+            if (doc.recipients.slice(0, Math.max(0, idx)).some(r => !r.signed)) { toast('המסמך ממתין לחותמים הקודמים', 'error'); render(); return; }
+        }
         signerRecipient.signed = true;
         signerRecipient.signedAt = new Date().toISOString();
         addAudit(doc, 'signed', `${DM._currentSigner} חתם/ה על המסמך`);
@@ -4199,23 +4384,13 @@ function completeSign(docId) {
     const _afterSaved = () => {
     toast('החתימה אושרה!');
 
-    // Send email notifications
-    if (typeof emailNotifyOwner === 'function') {
-        const totalF = (doc.fields || []).filter(f => !f.fixed).length;
-        const signedF = (doc.fields || []).filter(f => f.signedValue).length;
-        const allDone = doc.status === 'completed';
-        const sName = isSignerView ? DM._currentSigner : 'בעל המסמך';
-        console.log('[email-debug] Sending owner email:', { createdBy: doc.createdBy, signer: sName, filled: signedF, total: totalF, allDone });
-        emailNotifyOwner(doc, sName, { filled: signedF, total: totalF, allDone }).then(ok => {
-            console.log('[email-debug] emailNotifyOwner result:', ok);
-        }).catch(err => {
-            console.error('[email-debug] emailNotifyOwner error:', err);
-        });
-    } else {
-        console.warn('[email-debug] emailNotifyOwner function not found');
-    }
-    if (isSignerView && DM._currentSignerEmail && typeof emailNotifySigner === 'function') {
-        emailNotifySigner(doc, DM._currentSigner, DM._currentSignerEmail);
+    // Email (29.11.2026): when everyone signed, the owner and every signer with an email get the signed PDF.
+    // Before that, the owner hears about each signature, and with a signing order the next signer gets their link.
+    if (doc.status === 'completed') {
+        sendCompletionMail(doc);
+    } else if (isSignerView && signerRecipient) {
+        smoovMail('signed', doc, { recipientId: signerRecipient.id });
+        if (doc.signingOrder) smoovMail('turn', doc);
     }
 
     // Webhook: POST completed form data to external endpoint (Google Apps Script, etc.)
@@ -4677,14 +4852,11 @@ function submitForm(docId) {
 
     toast('הטופס נשלח בהצלחה!');
 
-    // Email notifications
-    if (typeof emailNotifyOwner === 'function') {
-        const sName = isSignerView ? DM._currentSigner : 'בעל הטופס';
-        const totalF = (doc.fields || []).length;
-        emailNotifyOwner(doc, sName, { filled: totalF, total: totalF, allDone: doc.status === 'completed' }).catch(() => {});
-    }
-    if (isSignerView && DM._currentSignerEmail && typeof emailNotifySigner === 'function') {
-        emailNotifySigner(doc, DM._currentSigner, DM._currentSignerEmail);
+    // Email: the completed form goes to the owner (and to the filler when they left an email) as a PDF
+    if (doc.status === 'completed') sendCompletionMail(doc);
+    else if (isSignerView) {
+        const me = (doc.recipients || []).filter(r => r.signed).sort((a, b) => String(b.signedAt || '').localeCompare(String(a.signedAt || '')))[0];
+        if (me) smoovMail('signed', doc, { recipientId: me.id });
     }
     };
     _syncDocCritical(doc, _afterSaved);
@@ -5646,7 +5818,7 @@ function onAuthStateChanged(user) {
         restoreImagesFromIDB().then(() => {
             if (!checkUrlHash()) render();
         });
-        if (!isFillLink) syncOwnerDocsFromFirebase(user.email);
+        if (!isFillLink) syncOwnerDocsFromFirebase(user.email).then(() => setTimeout(backfillCompletionMails, 4000));
     } else if (isSignLink) {
         // Allow signing without login
         loginScreen.style.display = 'none';
