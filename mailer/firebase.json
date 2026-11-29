@@ -1,0 +1,5 @@
+{
+  "functions": [
+    { "source": "functions", "codebase": "smoovsign", "ignore": ["node_modules", ".git", "*.log"] }
+  ]
+}

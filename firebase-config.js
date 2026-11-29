@@ -65,6 +65,7 @@ async function signOut() {
     if (!smoovAuth) return;
     try {
         await smoovAuth.signOut();
+        if (typeof DM !== 'undefined') DM.contacts = null; // the next user never sees this user's address book
         closeUserDropdown();
     } catch (err) {
         console.error('Sign out error:', err);
@@ -471,6 +472,30 @@ async function ensureUserProfile(user) {
             sendCount: 0
         };
     }
+}
+
+// Address book: smoov_users/{uid}/contacts/{id}, private to that user (see firestore.rules).
+async function firebaseLoadContacts(uid) {
+    if (!smoovFirestoreReady || !smoovDb || !uid) return null;
+    try {
+        const snap = await smoovDb.collection('smoov_users').doc(uid).collection('contacts').get();
+        return snap.docs.map(d => d.data());
+    } catch (err) { console.warn('firebaseLoadContacts error:', err); return null; }
+}
+async function firebaseSaveContact(uid, c) {
+    if (!smoovFirestoreReady || !smoovDb || !uid || !c || !c.id) return false;
+    try {
+        await smoovDb.collection('smoov_users').doc(uid).collection('contacts').doc(c.id).set({
+            id: c.id, name: String(c.name || '').slice(0, 120), email: String(c.email || '').slice(0, 200),
+            phone: String(c.phone || '').slice(0, 40), updatedAt: new Date().toISOString()
+        });
+        return true;
+    } catch (err) { console.warn('firebaseSaveContact error:', err); return false; }
+}
+async function firebaseDeleteContact(uid, id) {
+    if (!smoovFirestoreReady || !smoovDb || !uid || !id) return false;
+    try { await smoovDb.collection('smoov_users').doc(uid).collection('contacts').doc(id).delete(); return true; }
+    catch (err) { console.warn('firebaseDeleteContact error:', err); return false; }
 }
 
 async function incrementSendCount(uid) {

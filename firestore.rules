@@ -56,6 +56,8 @@ service cloud.firestore {
           && unchanged('webhookUrl')
           && unchanged('webhookMeta')
           && unchanged('makeWebhookUrl')
+          && unchanged('ccEmails')
+          && unchanged('signingOrder')
           && (
             resource.data.get('status', '') != 'completed'
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['audit', '_viewed'])
@@ -88,6 +90,15 @@ service cloud.firestore {
       allow update: if signedIn() && request.auth.uid == uid
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'uid']);
       allow delete: if false;
+    }
+
+    // Address book (29.11.2026): each user's contacts live under their own profile. Only that user can
+    // read or write them, so one user's contacts never reach another user.
+    match /smoov_users/{uid}/contacts/{contactId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && safeId(contactId)
+        && request.resource.data.keys().hasOnly(['id', 'name', 'email', 'phone', 'updatedAt'])
+        && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 120;
     }
 
     // Legacy read-only share links (collection is currently empty)

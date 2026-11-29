@@ -1,0 +1,11 @@
+{
+  "name": "smoovsign-mailer",
+  "private": true,
+  "description": "SmoovSign signature emails (codebase smoovsign, deployed into the crazy-crm project)",
+  "main": "index.js",
+  "engines": { "node": "22" },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.1.0"
+  }
+}
