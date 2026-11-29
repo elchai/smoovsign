@@ -709,8 +709,83 @@ function renderBulkActionBar() {
 }
 
 // ==================== CONTACTS ====================
+// Each user has a private address book: Firestore smoov_users/{uid}/contacts, cached in localStorage under a
+// per-user key. Recipients of every sent document are remembered automatically (29.11.2026).
+function _ctUid() { return (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser && smoovCurrentUser.uid) || ''; }
+function _ctKey() { return 'smoov_contacts_' + _ctUid(); }
+function _ctPhone(p) { const d = String(p || '').replace(/[^0-9]/g, ''); return d.startsWith('972') ? '0' + d.slice(3) : d; }
+function _persistContactsLocal() { if (_ctUid()) localStorage.setItem(_ctKey(), JSON.stringify(DM.contacts || [])); }
+function _newContactId() { return 'ct_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
+
+async function loadUserContacts() {
+    const uid = _ctUid();
+    if (!uid) { DM.contacts = []; return; }
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem(_ctKey()) || '[]'); } catch { list = []; }
+    // Contacts saved before 29.11.2026 sat in one shared browser key; they move into this user's own book.
+    const legacy = localStorage.getItem('smoov_contacts');
+    if (legacy) {
+        try { for (const c of JSON.parse(legacy) || []) if (c && c.name && !list.some(x => x.id === c.id)) list.push(c); } catch { /* ignore */ }
+        localStorage.removeItem('smoov_contacts');
+    }
+    DM.contacts = list;
+    _persistContactsLocal();
+    if (typeof firebaseLoadContacts !== 'function') return;
+    const remote = await firebaseLoadContacts(uid);
+    if (!remote || _ctUid() !== uid) return;
+    const byId = new Map(remote.map(c => [c.id, c]));
+    for (const c of list) if (!byId.has(c.id)) { byId.set(c.id, c); firebaseSaveContact(uid, c); }
+    DM.contacts = [...byId.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'he'));
+    _persistContactsLocal();
+    if (DM.view === 'contacts' || DM.view === 'create') render();
+}
+
+function _upsertContact(data) {
+    if (!DM.contacts) DM.contacts = [];
+    const name = String(data.name || '').trim();
+    if (!name) return null;
+    const phone = _ctPhone(data.phone);
+    const email = String(data.email || '').trim().toLowerCase();
+    let c = (phone && DM.contacts.find(x => _ctPhone(x.phone) === phone))
+        || (email && DM.contacts.find(x => (x.email || '').toLowerCase() === email))
+        || DM.contacts.find(x => (x.name || '').trim() === name);
+    if (c) {
+        const before = JSON.stringify(c);
+        c.name = name;
+        if (data.phone && !c.phone) c.phone = String(data.phone).trim();
+        if (email && !c.email) c.email = email;
+        if (JSON.stringify(c) === before) return null;
+    } else {
+        c = { id: _newContactId(), name, email, phone: String(data.phone || '').trim() };
+        DM.contacts.push(c);
+    }
+    return c;
+}
+
+// Called when a document is sent: every named recipient is kept for next time.
+function rememberRecipients(recipients) {
+    const uid = _ctUid();
+    if (!uid) return;
+    const myEmail = (smoovCurrentUser.email || '').toLowerCase();
+    for (const r of recipients || []) {
+        if (r.email && r.email.toLowerCase() === myEmail) continue;
+        const c = _upsertContact(r);
+        if (c && typeof firebaseSaveContact === 'function') firebaseSaveContact(uid, c);
+    }
+    _persistContactsLocal();
+}
+
+// Recipients step: picking a remembered name fills the phone and email.
+function pickContactFor(recipientId, value) {
+    const r = DM.recipients.find(x => x.id === recipientId);
+    if (!r) return;
+    r.name = value;
+    const c = (DM.contacts || []).find(x => (x.name || '').trim() === String(value).trim());
+    if (c) { if (c.phone) r.phone = c.phone; if (c.email) r.email = c.email; render(); }
+}
+
 function renderContacts(el) {
-    if (!DM.contacts) DM.contacts = JSON.parse(localStorage.getItem('smoov_contacts') || '[]');
+    if (!DM.contacts) DM.contacts = [];
     const search = DM._contactSearch || '';
     let contacts = DM.contacts;
     if (search) contacts = contacts.filter(c => (c.name || '').includes(search) || (c.email || '').includes(search) || (c.phone || '').includes(search));
@@ -802,13 +877,16 @@ function saveContact(editId) {
     if (!name) { toast('יש להזין שם', 'error'); return; }
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('כתובת דוא"ל לא תקינה', 'error'); return; }
     if (!DM.contacts) DM.contacts = [];
+    let c;
     if (editId) {
-        const c = DM.contacts.find(x => x.id === editId);
+        c = DM.contacts.find(x => x.id === editId);
         if (c) { c.name = name; c.email = email; c.phone = phone; }
     } else {
-        DM.contacts.push({ id: 'ct_' + Date.now(), name, email, phone });
+        c = { id: _newContactId(), name, email, phone };
+        DM.contacts.push(c);
     }
-    localStorage.setItem('smoov_contacts', JSON.stringify(DM.contacts));
+    _persistContactsLocal();
+    if (c && typeof firebaseSaveContact === 'function') firebaseSaveContact(_ctUid(), c);
     document.getElementById('contactModal')?.remove();
     render();
 }
@@ -816,7 +894,8 @@ function saveContact(editId) {
 async function deleteContact(id) {
     if (!await smoovConfirm('למחוק איש קשר זה?')) return;
     DM.contacts = (DM.contacts || []).filter(c => c.id !== id);
-    localStorage.setItem('smoov_contacts', JSON.stringify(DM.contacts));
+    _persistContactsLocal();
+    if (typeof firebaseDeleteContact === 'function') firebaseDeleteContact(_ctUid(), id);
     render();
     toast('איש הקשר נמחק');
 }
@@ -1238,7 +1317,7 @@ function renderRecipients(el) {
                 <div class="recipient-num">${i + 1}</div>
                 <div class="recipient-fields">
                     <div class="input-wrap">
-                        <input type="text" value="${esc(r.name)}" placeholder="שם הנמען" oninput="updateRecipient(${r.id},'name',this.value)">
+                        <input type="text" value="${esc(r.name)}" placeholder="שם הנמען" list="smoovContactsList" autocomplete="off" oninput="updateRecipient(${r.id},'name',this.value)" onchange="pickContactFor(${r.id},this.value)">
                         <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                     </div>
                     <div class="input-wrap">
@@ -1252,6 +1331,7 @@ function renderRecipients(el) {
                 </div>
             </div>`;
         }).join('')}
+        <datalist id="smoovContactsList">${(DM.contacts || []).map(c => `<option value="${esc(c.name || '')}">${esc(c.phone || c.email || '')}</option>`).join('')}</datalist>
         <button class="add-recipient-btn" onclick="addRecipient()">+ הוסף נמען</button>
         <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--border);text-align:center;">
             <p style="font-size:0.85em;color:var(--text-light);margin-bottom:10px;">או צור קישור לשיתוף ללא ציון נמענים</p>
@@ -2323,6 +2403,7 @@ function sendDocument() {
         };
         DM.docs.push(doc);
         save();
+        rememberRecipients(doc.recipients);
 
         // Save to Firebase for cross-browser signing
         if (typeof firebaseSaveDoc === 'function') {
@@ -2504,11 +2585,13 @@ async function openSign(docId, opts = {}) {
     const isLoggedIn = !!(typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser);
     console.log('[openSign]', { docId, opts, isSignLink, isLoggedIn, hasImage: !!doc.docImage, signer: DM._currentSigner });
 
-    // Personal link (#sign/<docId>/<recipientId>): the link itself says who signs. The owner opening it to test
-    // still gets the owner view.
-    const linkR = isSignLink && DM._linkRecipientId ? (doc.recipients || []).find(r => String(r.id) === String(DM._linkRecipientId)) : null;
-    const isOwnerHere = isLoggedIn && ((doc.ownerUid && doc.ownerUid === smoovCurrentUser.uid) || (!doc.ownerUid && doc.createdBy && doc.createdBy === smoovCurrentUser.email));
-    if (linkR && !isOwnerHere && doc.status !== 'completed') {
+    // Personal link (#sign/<docId>/<recipientId>): the link itself says who signs, and it always opens that
+    // recipient's view, also for a logged-in owner (29.11.2026: Elchai opened Harel's link and saw his own
+    // signature box). The owner view stays on the plain doc link from the dashboard.
+    const _ph = isSignLink ? _parseSignHash(location.hash) : null;
+    const _rid = _ph && _ph.docId === docId ? _ph.rid : null;
+    const linkR = _rid ? (doc.recipients || []).find(r => String(r.id) === String(_rid)) : null;
+    if (linkR) {
         DM._currentSigner = linkR.name || 'חותם';
         DM._currentSignerEmail = linkR.email || (isLoggedIn ? smoovCurrentUser.email || '' : '');
         DM._currentSignerRecipientId = linkR.id;
@@ -5537,6 +5620,10 @@ function onAuthStateChanged(user) {
         userName.textContent = user.displayName || 'משתמש';
         userEmail.textContent = user.email || '';
         if (userNameTopbar) userNameTopbar.textContent = user.displayName || user.email || '';
+
+        // Private address book of this user only
+        DM.contacts = null;
+        loadUserContacts();
 
         // Load user profile (trial/full plan)
         if (typeof ensureUserProfile === 'function') {
