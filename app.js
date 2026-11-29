@@ -2737,22 +2737,31 @@ function renderSignView(el) {
     const isComplete = doc.status === 'completed';
     const isExpired = doc.expiresAt && new Date(doc.expiresAt) < new Date();
 
-    // Signer completion screen - clean dedicated page
-    if (isComplete && isSignerView) {
+    // Signer completion screen (29.11.2026): shown as soon as THIS signer approved, not only when everyone did.
+    // The page closes the document for them, offers the PDF, and shows a short SmoovSign card.
+    const myPartDone = isSignerView && signerRecipient && signerRecipient.signed;
+    if ((isComplete || myPartDone) && isSignerView) {
+        const waiting = (doc.recipients || []).filter(r => !r.signed).map(r => r.name || 'נמען');
         el.innerHTML = `<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#f0fdf4 0%,#ecfdf5 50%,#f0f9ff 100%);padding:40px 20px;text-align:center;">
             <div style="background:white;border-radius:20px;padding:40px 32px;max-width:480px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,0.08);">
                 <div style="width:72px;height:72px;background:#22c55e;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 20px;">
                     <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                 </div>
-                <h2 style="font-size:1.5em;font-weight:800;color:#1e293b;margin-bottom:8px;">המסמך נחתם בהצלחה!</h2>
+                <h2 style="font-size:1.5em;font-weight:800;color:#1e293b;margin-bottom:8px;text-wrap:balance;">${isComplete ? 'המסמך נחתם בהצלחה!' : 'החתימה שלך התקבלה!'}</h2>
                 <p style="color:#64748b;font-size:0.92em;margin-bottom:6px;">${esc(doc.fileName || 'מסמך')}</p>
-                <p style="color:#94a3b8;font-size:0.82em;margin-bottom:24px;">הושלם: ${doc.completedAt ? new Date(doc.completedAt).toLocaleString('he-IL') : ''}</p>
+                ${isComplete
+                    ? `<p style="color:#94a3b8;font-size:0.82em;margin-bottom:24px;">הושלם: ${doc.completedAt ? new Date(doc.completedAt).toLocaleString('he-IL') : ''}</p>`
+                    : `<p style="color:#94a3b8;font-size:0.82em;margin-bottom:24px;text-wrap:balance;">המסמך יושלם אחרי החתימה של ${esc(waiting.join(' ו'))}</p>`}
                 <button class="btn btn-primary btn-lg" onclick="downloadSignedPDF('${doc.id}')" style="width:100%;margin-bottom:12px;display:flex;align-items:center;justify-content:center;gap:8px;padding:14px;">
-                    ${ICO.download} הורד מסמך חתום
+                    ${ICO.download} ${isComplete ? 'הורד מסמך חתום' : 'הורד עותק עם החתימה שלך'}
                 </button>
-                <div style="margin-top:28px;padding-top:24px;border-top:1px solid #e2e8f0;text-align:center;">
+                <a href="https://smoovsign.com/" target="_blank" rel="noopener" style="display:block;margin-top:22px;padding:18px 16px;border-radius:14px;background:linear-gradient(135deg,#1e3a8a,#2563eb);color:white;text-decoration:none;text-align:center;">
+                    <div style="font-weight:800;font-size:1.05em;margin-bottom:4px;">SmoovSign</div>
+                    <div style="font-size:0.85em;opacity:0.92;margin-bottom:10px;text-wrap:balance;">חתימה דיגיטלית על כל מסמך תוך דקה</div>
+                    <span style="display:inline-block;background:white;color:#1e3a8a;font-weight:700;font-size:0.85em;padding:7px 18px;border-radius:999px;">לדף הבית של המערכת</span>
+                </a>
+                <div style="margin-top:22px;padding-top:18px;border-top:1px solid #e2e8f0;text-align:center;">
                     <div style="font-size:0.78em;color:#94a3b8;">מערכת זו פותחה ע"י אלחי פיין <a href="https://www.daghazahav.com" target="_blank" style="color:#64748b;text-decoration:underline;">DAGHAZAHAV</a></div>
-                    <div style="margin-top:8px;"><a href="https://api.whatsapp.com/send?phone=972542012000&text=%D7%A9%D7%9C%D7%95%D7%9D%20%D7%90%D7%9C%D7%97%D7%99%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A9%D7%9E%D7%95%D7%A2%20%D7%A4%D7%A8%D7%98%D7%99%D7%9D%20%D7%A2%D7%9C%20%D7%91%D7%A0%D7%99%D7%99%D7%AA%20%D7%9E%D7%A2%D7%A8%D7%9B%D7%AA%20%D7%9C%D7%97%D7%98%D7%99%D7%9E%D7%94%20%D7%93%D7%99%D7%92%D7%99%D7%98%D7%9C%D7%99%D7%AA" target="_blank" style="font-size:0.78em;color:#25D366;text-decoration:underline;">רוצה מערכת חתימות דיגיטלית משלך? דבר איתנו</a></div>
                 </div>
             </div>
         </div>`;
@@ -4133,7 +4142,7 @@ function completeSign(docId) {
         toast('תוקף המסמך פג', 'error'); return;
     }
     const isSignerView = !!DM._currentSigner;
-    let signerRecipient = isSignerView ? (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim()) : null;
+    let signerRecipient = isSignerView ? ((DM._currentSignerRecipientId != null && (doc.recipients || []).find(r => String(r.id) === String(DM._currentSignerRecipientId))) || (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim())) : null;
 
     // If signer name doesn't match any recipient, match to first unsigned or create one
     if (isSignerView && !signerRecipient) {
