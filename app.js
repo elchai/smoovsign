@@ -61,6 +61,17 @@ function _newId(prefix) {
 }
 const _SAFE_LINK_ID = /^[A-Za-z0-9_.\-]{1,120}$/;
 
+// Every recipient gets a personal link (#sign/<docId>/<recipientId>), so the page knows who is signing and
+// shows only that person's fields. The doc link without a recipient stays for docs with no named recipients.
+function signLinkFor(doc, r) {
+    const base = `${location.origin}${location.pathname}#sign/${doc.id}`;
+    return r && r.id != null ? `${base}/${r.id}` : base;
+}
+function _parseSignHash(hash) {
+    const [docId, rid] = hash.substring(6).split('/');
+    return { docId, rid: rid || null };
+}
+
 // Phone photos are several MB. Everything a signer attaches is stored inside the
 // document (1MB cap), so images are scaled down before they are kept.
 function _compressImageFile(file, maxDim, mime, quality) {
@@ -2191,7 +2202,7 @@ function showLinkSuccess(doc) {
             <summary style="font-size:0.82em;color:var(--text-muted,#94a3b8);cursor:pointer;text-align:center;">(קישור ישיר למסמך יחיד זה בלבד)</summary>
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:12px;background:var(--bg);border-radius:10px;">
             ${(doc.recipients || []).length > 0 ? doc.recipients.map((r, i) => {
-                const signUrl = baseUrl;
+                const signUrl = signLinkFor(doc, r);
                 return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;">
                     <div style="display:flex;align-items:center;gap:8px;">
                         <span style="font-weight:600;color:var(--text-light);font-size:0.85em;">${i + 1}. ${esc(r.name || 'נמען ' + (i + 1))}</span>
@@ -2207,10 +2218,10 @@ function showLinkSuccess(doc) {
             </div>`}
             </div>
         </details>` : `
-        <div style="font-size:0.88em;color:var(--text-light);margin-bottom:16px;">${(doc.recipients || []).length > 0 ? 'נתיב מסמך:' : 'קישור לחתימה:'}</div>
+        <div style="font-size:0.88em;color:var(--text-light);margin-bottom:16px;">${(doc.recipients || []).length > 0 ? 'קישור אישי לכל נמען:' : 'קישור לחתימה:'}</div>
         <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:500px;">
             ${(doc.recipients || []).length > 0 ? doc.recipients.map((r, i) => {
-                const signUrl = baseUrl;
+                const signUrl = signLinkFor(doc, r);
                 return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--bg);border-radius:10px;">
                     <div style="display:flex;align-items:center;gap:10px;">
                         <span style="font-weight:700;color:var(--primary);font-size:0.9em;">${i + 1}</span>
@@ -2327,7 +2338,7 @@ function sendDocument() {
                 const phone = r.phone.replace(/[^0-9]/g, '');
                 if (phone.length >= 9) {
                     const intl = phone.startsWith('0') ? '972' + phone.substring(1) : phone;
-                    const signUrl = `${location.origin}${location.pathname}#sign/${doc.id}`;
+                    const signUrl = signLinkFor(doc, r);
                     const waMsg = `שלום ${r.name},\nנשלח אליך מסמך "${DM.fileName}" לחתימה דיגיטלית.\n${msg}\nקישור לחתימה: ${signUrl}`;
                     const opened = window.open(`https://wa.me/${intl}?text=${encodeURIComponent(waMsg)}`, '_blank');
                     if (!opened) toast('חלון וואצאפ נחסם. אפשר להעתיק את הקישור ולשלוח ידנית', 'error');
@@ -2493,6 +2504,25 @@ async function openSign(docId, opts = {}) {
     const isLoggedIn = !!(typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser);
     console.log('[openSign]', { docId, opts, isSignLink, isLoggedIn, hasImage: !!doc.docImage, signer: DM._currentSigner });
 
+    // Personal link (#sign/<docId>/<recipientId>): the link itself says who signs. The owner opening it to test
+    // still gets the owner view.
+    const linkR = isSignLink && DM._linkRecipientId ? (doc.recipients || []).find(r => String(r.id) === String(DM._linkRecipientId)) : null;
+    const isOwnerHere = isLoggedIn && ((doc.ownerUid && doc.ownerUid === smoovCurrentUser.uid) || (!doc.ownerUid && doc.createdBy && doc.createdBy === smoovCurrentUser.email));
+    if (linkR && !isOwnerHere && doc.status !== 'completed') {
+        DM._currentSigner = linkR.name || 'חותם';
+        DM._currentSignerEmail = linkR.email || (isLoggedIn ? smoovCurrentUser.email || '' : '');
+        DM._currentSignerRecipientId = linkR.id;
+        if (!DM._linkAudited?.[doc.id + '/' + linkR.id]) {
+            DM._linkAudited = { ...(DM._linkAudited || {}), [doc.id + '/' + linkR.id]: true };
+            addAudit(doc, 'verified', `${DM._currentSigner} נכנס/ה דרך הקישור האישי`);
+            save(); syncDocToFirebase(doc);
+        }
+        DM.view = 'sign';
+        render();
+        return;
+    }
+    DM._currentSignerRecipientId = null;
+
     // If user is logged in - check if they're the owner or a signer
     if (isLoggedIn) {
         const isOwner = (doc.ownerUid && doc.ownerUid === smoovCurrentUser.uid) || (!doc.ownerUid && doc.createdBy && doc.createdBy === smoovCurrentUser.email);
@@ -2615,7 +2645,8 @@ function renderSignView(el) {
     const isSignerView = !!DM._currentSigner;
     let signerRecipient = null;
     if (isSignerView) {
-        signerRecipient = (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
+        signerRecipient = (DM._currentSignerRecipientId != null && (doc.recipients || []).find(r => String(r.id) === String(DM._currentSignerRecipientId)))
+            || (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
     }
 
     _logSignerView(doc, isSignerView, 'צפה במסמך');
@@ -2797,11 +2828,15 @@ function renderSignView(el) {
                     }).join('')}
                     ${doc.expiresAt ? `<div style="margin-top:12px;padding:8px;background:var(--warning-light);border-radius:8px;font-size:0.78em;color:var(--warning);font-weight:600;">תוקף: ${new Date(doc.expiresAt).toLocaleDateString('he-IL')}</div>` : ''}
                     <div style="margin-top:8px;padding:8px;background:var(--bg);border-radius:8px;">
-                        <div style="font-size:0.72em;color:var(--text-light);margin-bottom:4px;">קישור לחתימה:</div>
-                        <div style="display:flex;gap:4px;">
-                            <input type="text" class="form-input" value="${signUrl}" readonly style="font-size:0.72em;padding:6px;direction:ltr;" onclick="this.select()">
-                            <button class="btn btn-outline btn-sm" onclick="_clipboardCopy('${signUrl}').then(()=>toast('הקישור הועתק!')).catch(()=>toast('שגיאה בהעתקה','error'))">העתק</button>
-                        </div>
+                        <div style="font-size:0.72em;color:var(--text-light);margin-bottom:4px;">${(doc.recipients || []).length ? 'קישור אישי לכל נמען:' : 'קישור לחתימה:'}</div>
+                        ${((doc.recipients || []).length ? doc.recipients : [null]).map(r => {
+                            const u = signLinkFor(doc, r);
+                            return `<div style="display:flex;gap:4px;align-items:center;margin-bottom:4px;">
+                            ${r ? `<span style="font-size:0.75em;font-weight:600;min-width:64px;">${esc(r.name || 'נמען')}</span>` : ''}
+                            <input type="text" class="form-input" value="${u}" readonly style="font-size:0.72em;padding:6px;direction:ltr;" onclick="this.select()">
+                            <button class="btn btn-outline btn-sm" onclick="_clipboardCopy('${u}').then(()=>toast('${r ? 'הקישור של ' + esc(r.name || 'הנמען').replace(/'/g, '') + ' הועתק' : 'הקישור הועתק!'}')).catch(()=>toast('שגיאה בהעתקה','error'))">העתק</button>
+                        </div>`;
+                        }).join('')}
                     </div>
                     ${!isComplete && !isExpired ? `<button class="btn btn-success" style="width:100%;margin-top:12px;" onclick="completeSign('${doc.id}')">אשר חתימה</button>` : ''}
                     ${isComplete ? `<button class="btn btn-primary" style="width:100%;margin-top:12px;" onclick="downloadSignedPDF('${doc.id}')">${ICO.download} הורד PDF חתום</button>` : ''}
@@ -2873,7 +2908,8 @@ function navigateSignField(docId, direction) {
     const isSignerView = !!DM._currentSigner;
     let signerRecipient = null;
     if (isSignerView) {
-        signerRecipient = (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
+        signerRecipient = (DM._currentSignerRecipientId != null && (doc.recipients || []).find(r => String(r.id) === String(DM._currentSignerRecipientId)))
+            || (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
     }
 
     // Get ALL relevant fields (including signed) - stable index that doesn't shift
@@ -3020,7 +3056,7 @@ function sendReminder(docId, recipientId) {
     if (!r || !r.phone) { toast('אין מספר טלפון', 'error'); return; }
     const phone = r.phone.replace(/[^0-9]/g, '');
     const intl = phone.startsWith('0') ? '972' + phone.substring(1) : phone;
-    const signUrl = `${location.origin}${location.pathname}#sign/${doc.id}`;
+    const signUrl = signLinkFor(doc, r);
     const waMsg = `תזכורת: שלום ${r.name}, ממתין לחתימתך על "${doc.fileName}".\nקישור: ${signUrl}`;
     const opened = window.open(`https://wa.me/${intl}?text=${encodeURIComponent(waMsg)}`, '_blank');
     if (!opened) toast('חלון וואצאפ נחסם. אפשר להעתיק את הקישור ולשלוח ידנית', 'error');
@@ -5078,8 +5114,9 @@ function checkUrlHash() {
     }
 
     if (hash.startsWith('#sign/')) {
-        const docId = hash.substring(6);
-        if (!_SAFE_LINK_ID.test(docId)) { renderSharedDocumentError('הקישור אינו תקין'); return true; }
+        const { docId, rid } = _parseSignHash(hash);
+        if (!_SAFE_LINK_ID.test(docId) || (rid && !_SAFE_LINK_ID.test(rid))) { renderSharedDocumentError('הקישור אינו תקין'); return true; }
+        DM._linkRecipientId = rid;
         // Skip if loadAndCloneTemplate just set this hash (prevents double openSign)
         if (window._skipNextHashSign === docId) {
             window._skipNextHashSign = null;
