@@ -2222,6 +2222,12 @@ function renderSend(el) {
                         </label>
                     </div>` : ''}
                     <div class="form-group">
+                        <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.88em;">
+                            <input type="checkbox" id="docAutoFillSame" ${DM._autoFillSame !== false ? 'checked' : ''} onchange="DM._autoFillSame=this.checked" style="margin-top:3px;">
+                            <span><b>מילוי אחד לשדות זהים</b><br><span style="color:var(--text-light);">שם, תאריך וחתימה שחוזרים במסמך ממולאים פעם אחת ומועתקים לכל המקומות</span></span>
+                        </label>
+                    </div>
+                    <div class="form-group">
                         <label class="form-label" for="docCcEmails">העתק חתום לכתובות נוספות</label>
                         <input type="text" class="form-input" id="docCcEmails" value="${esc(DM._ccEmails || '')}" onchange="DM._ccEmails=this.value" placeholder="name@example.com, other@example.com" style="direction:ltr;text-align:right;">
                         <div style="font-size:0.75em;color:var(--text-light);margin-top:4px;">עד 5 כתובות, מופרדות בפסיק</div>
@@ -2255,6 +2261,7 @@ function createLinkOnly() {
             createdBy: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.email : '',
             ownerUid: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.uid : '',
             signingOrder: !!(DM._signingOrder && DM.recipients.length > 1),
+            autoFillSame: DM._autoFillSame !== false,
             ccEmails: _readCcEmails(),
             _fromTemplate: !!DM._fromTemplate,
             templateId: DM._templateId || null,
@@ -2427,6 +2434,7 @@ function sendDocument() {
             ownerUid: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) ? smoovCurrentUser.uid : '',
             expiresAt: expiryInput && expiryInput.value ? new Date(expiryInput.value).toISOString() : null,
             signingOrder: !!(DM._signingOrder && DM.recipients.length > 1),
+            autoFillSame: DM._autoFillSame !== false,
             ccEmails: _readCcEmails(),
             _fromTemplate: !!DM._fromTemplate,
             templateId: DM._templateId || null,
@@ -3576,6 +3584,28 @@ function addAudit(doc, action, detail) {
     doc.audit.push({ action, time: new Date().toISOString(), detail });
 }
 
+// Same-value fields, on by default (doc.autoFillSame === false turns it off): one entry fills every empty
+// field of the same signer with the same type and label. Built 2.12.2026 for a lawyer who verifies seven
+// affidavits in one document and would otherwise type his name, licence, date and stamp seven times.
+function _fillSameFields(doc, src) {
+    if (!doc || !src || doc.autoFillSame === false || !src.signedValue) return 0;
+    if (src.type === 'checkbox' || src.type === 'file') return 0;
+    const key = f => String(f.assigneeId ?? '') + '|' + f.type + '|' + String(f.label || '').trim();
+    const k = key(src);
+    let n = 0;
+    for (const f of doc.fields || []) {
+        if (f === src || f.signedValue || key(f) !== k) continue;
+        f.signedValue = src.signedValue;
+        if (src.signatureData) f.signatureData = src.signatureData;
+        n++;
+    }
+    if (n) {
+        addAudit(doc, 'field_signed', `"${src.label}" מולא גם ב-${n} שדות זהים`);
+        toast(`מולא גם ב-${n} שדות זהים במסמך`, 'success');
+    }
+    return n;
+}
+
 function signField(docId, fieldId) {
     console.log('[signField] called:', docId, fieldId);
     const doc = DM.docs.find(d => d.id === docId);
@@ -3602,6 +3632,7 @@ function signField(docId, fieldId) {
         // Auto date - fill with today's date
         field.signedValue = new Date().toLocaleDateString('he-IL');
         addAudit(doc, 'field_signed', `שדה "${field.label}" מולא`);
+        _fillSameFields(doc, field);
         save(); syncDocToFirebase(doc); render();
     } else if (field.type === 'date_manual') {
         // Manual date - show date picker
@@ -3628,6 +3659,7 @@ function signField(docId, fieldId) {
             if (val) {
                 field.signedValue = val;
                 addAudit(doc, 'field_signed', `שדה "${field.label}" מולא`);
+                _fillSameFields(doc, field);
                 save(); syncDocToFirebase(doc);
             }
             render();
@@ -4138,6 +4170,7 @@ function confirmSignCanvas(docId, fieldId) {
             f.signedValue = 'חתום';
             f.signatureData = signatureData;
             addAudit(doc, 'signed', `חתימה בשדה "${f.label}"`);
+            _fillSameFields(doc, f);
             save(); syncDocToFirebase(doc);
         }
     }
@@ -4184,6 +4217,7 @@ function confirmDatePicker(docId, fieldId) {
             const d = new Date(input.value);
             f.signedValue = d.toLocaleDateString('he-IL');
             addAudit(doc, 'field_signed', `שדה "${f.label}" מולא`);
+            _fillSameFields(doc, f);
             save(); syncDocToFirebase(doc);
         }
     }
