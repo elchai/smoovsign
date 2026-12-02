@@ -5387,29 +5387,34 @@ function checkUrlHash() {
             return true;
         }
         const doc = DM.docs.find(d => d.id === docId);
-        if (doc) {
-            openSign(docId);
-            return true;
-        }
-        // Document not in localStorage - try loading from Firebase
+        // A sign link always loads the current version from Firebase. The local copy (localStorage + IndexedDB)
+        // is only a fallback: on 2.12.2026 a recipient reopened her link and got the image cached from her first
+        // visit, after the owner had corrected the document, and her client then wrote that stale copy back.
         if (typeof firebaseLoadDoc === 'function') {
             const main = document.getElementById('mainContent');
             if (main) main.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:60px 20px;"><div style="width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin 0.8s linear infinite;"></div><p style="color:var(--text-light);font-size:0.9em;">טוען מסמך...</p></div>';
             firebaseLoadDoc(docId).then(remoteDoc => {
                 if (remoteDoc) {
-                    // Add to local docs so it renders
-                    DM.docs.push(remoteDoc);
+                    const i = DM.docs.findIndex(d => d.id === docId);
+                    if (i >= 0) DM.docs[i] = remoteDoc; else DM.docs.push(remoteDoc);
                     save();
+                    openSign(docId);
+                } else if (doc) {
                     openSign(docId);
                 } else {
                     toast('המסמך לא נמצא', 'error');
                     render();
                 }
             }).catch(() => {
+                if (doc) { openSign(docId); return; }
                 toast('שגיאה בטעינת המסמך', 'error');
                 render();
             });
             return true; // async - will render when done
+        }
+        if (doc) {
+            openSign(docId);
+            return true;
         }
     }
     return false;
