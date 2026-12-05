@@ -87,6 +87,23 @@ function _knockoutWhite(ctx, w, h) {
     }
     ctx.putImageData(img, 0, 0);
 }
+// 5.12.2026: signature_pad (szimek) for smooth, speed-sensitive strokes. It reads pointer
+// positions in CSS pixels, so the canvas is sized to its on-screen box times devicePixelRatio
+// and the context is scaled. Returns null when the library did not load: callers keep the
+// hand-rolled drawing as a fallback.
+function _initSignaturePad(canvas, color, width) {
+    if (!canvas || typeof window.SignaturePad !== 'function') return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const dpr = Math.max(window.devicePixelRatio || 1, 1);
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    canvas.getContext('2d').scale(dpr, dpr);
+    const w = width || 2.5;
+    const pad = new window.SignaturePad(canvas, { penColor: color || '#2563eb', minWidth: w * 0.45, maxWidth: w * 1.25, throttle: 8, minDistance: 3 });
+    canvas._pad = pad;
+    return pad;
+}
 function _compressImageFile(file, maxDim, mime, quality, opts) {
     opts = opts || {};
     if (opts.knockoutWhite || (opts.keepAlpha && _hasAlphaType(file))) mime = 'image/png';
@@ -1956,6 +1973,7 @@ function openEditorSignature(fieldId) {
     const ctx = canvas.getContext('2d');
     let drawing = false;
     ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const edPad = _initSignaturePad(canvas, '#1e293b', 2.6);
     function pos(e) {
         const r = canvas.getBoundingClientRect();
         const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e;
@@ -1963,7 +1981,7 @@ function openEditorSignature(fieldId) {
         const cy = (t.clientY || 0) - r.top;
         return { x: cx * (canvas.width / r.width), y: cy * (canvas.height / r.height) };
     }
-    canvas.onmousedown = canvas.ontouchstart = e => { e.preventDefault(); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    if (!edPad) canvas.onmousedown = canvas.ontouchstart = e => { e.preventDefault(); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
     canvas.onmousemove = canvas.ontouchmove = e => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
     canvas.onmouseup = canvas.ontouchend = () => { drawing = false; };
     canvas.onmouseleave = () => { drawing = false; };
@@ -2027,6 +2045,7 @@ function clearEditorSignUpload() {
 
 function clearEditorSignCanvas() {
     const c = window._editorSignCanvas;
+    if (c && c._pad) c._pad.clear();
     if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
 }
 
@@ -3991,6 +4010,10 @@ function openSignatureCanvas(docId, fieldId) {
         updateUndoButton();
     }
 
+    // signature_pad when available; the listeners below are the fallback.
+    const pad = _initSignaturePad(canvas, window._signColor, 2.6);
+    if (pad) pad.addEventListener('endStroke', () => { strokeHistory.length = 0; pad.toData().forEach(g => strokeHistory.push(g)); updateUndoButton(); });
+    if (!pad) {
     // Event listeners
     canvas.onmousedown = startDrawing;
     canvas.onmousemove = continueDrawing;
@@ -4015,6 +4038,7 @@ function openSignatureCanvas(docId, fieldId) {
 
     // Prevent scrolling on mobile while drawing
     canvas.addEventListener('touchcancel', stopDrawing, { passive: false });
+    }
 
     window._signCanvas = canvas;
     window._signStrokeHistory = strokeHistory;
@@ -4084,6 +4108,8 @@ function updateSignThickness() {
     if (slider && value) {
         value.textContent = slider.value;
         window._signBaseWidth = parseFloat(slider.value);
+        const p = window._signCanvas && window._signCanvas._pad;
+        if (p) { const w = window._signBaseWidth; p.minWidth = w * 0.45; p.maxWidth = w * 1.25; }
     }
 }
 
@@ -4094,6 +4120,7 @@ function updateSignColor() {
         const canvas = window._signCanvas;
         if (canvas) {
             canvas.getContext('2d').strokeStyle = colorPicker.value;
+            if (canvas._pad) canvas._pad.penColor = colorPicker.value;
         }
     }
 }
@@ -4130,6 +4157,13 @@ function redrawCanvas() {
 }
 
 function undoSignCanvas() {
+    const p = window._signCanvas && window._signCanvas._pad;
+    if (p) {
+        const data = p.toData(); data.pop(); p.fromData(data);
+        if (window._signStrokeHistory) { window._signStrokeHistory.length = 0; data.forEach(g => window._signStrokeHistory.push(g)); }
+        updateUndoButton();
+        return;
+    }
     if (window._signStrokeHistory && window._signStrokeHistory.length > 0) {
         window._signStrokeHistory.pop();
         redrawCanvas();
@@ -4140,6 +4174,7 @@ function undoSignCanvas() {
 function clearSignCanvas() {
     const c = window._signCanvas;
     if (c) {
+        if (c._pad) c._pad.clear();
         c.getContext('2d').clearRect(0, 0, c.width, c.height);
         if (window._signStrokeHistory) {
             window._signStrokeHistory.length = 0;
@@ -4727,6 +4762,7 @@ function openFormSignature(docId, fieldId) {
     setTimeout(() => {
         const canvas = document.getElementById('signCanvas');
         if (!canvas) return;
+        if (_initSignaturePad(canvas, '#2563eb', 2.5)) { window._signCanvas = canvas; return; }
         const ctx = canvas.getContext('2d');
         const rect = canvas.getBoundingClientRect();
         const dpr = window.devicePixelRatio || 1;
