@@ -4222,18 +4222,54 @@ function confirmSignCanvas(docId, fieldId) {
         signatureData = window._signUploadData;
     }
 
-    if (doc && signatureData) {
-        const f = (doc.fields || []).find(x => x.id === fieldId);
-        if (f) {
-            f.signedValue = 'חתום';
-            f.signatureData = signatureData;
-            addAudit(doc, 'signed', `חתימה בשדה "${f.label}"`);
-            _fillSameFields(doc, f);
-            save(); syncDocToFirebase(doc);
-        }
-    }
-    cancelSignCanvas(); render();
-    if (doc) highlightNextField(doc);
+    const f = doc && signatureData ? (doc.fields || []).find(x => x.id === fieldId) : null;
+    cancelSignCanvas();
+    if (!f) { render(); if (doc) highlightNextField(doc); return; }
+    // The signature is copied into every matching field (_fillSameFields) and the whole doc
+    // must stay under Firestore's 1MB cap, so shrink it to fit all of its copies.
+    const budget = Math.min(200000, Math.floor(700000 / _sameFieldCount(doc, f)));
+    _fitImageDataUrl(signatureData, budget).then(sd => {
+        f.signedValue = 'חתום';
+        f.signatureData = sd;
+        addAudit(doc, 'signed', `חתימה בשדה "${f.label}"`);
+        _fillSameFields(doc, f);
+        save(); syncDocToFirebase(doc);
+        render();
+        highlightNextField(doc);
+    });
+}
+
+// 5.12.2026: a scanned stamp (PNG up to 600px) copied into 9 signature fields pushed a doc past
+// Firestore's 1MB limit and the signer got "too large". Count the copies, then scale the image
+// down step by step until it fits its share of the budget.
+function _sameFieldCount(doc, src) {
+    if (doc.autoFillSame === false) return 1;
+    const key = x => String(x.assigneeId ?? '') + '|' + x.type + '|' + String(x.label || '').trim();
+    const k = key(src);
+    return 1 + (doc.fields || []).filter(x => x !== src && !x.signedValue && key(x) === k).length;
+}
+function _fitImageDataUrl(dataUrl, maxChars) {
+    return new Promise(resolve => {
+        if (!dataUrl || dataUrl.length <= maxChars || !dataUrl.startsWith('data:image')) return resolve(dataUrl);
+        const img = new Image();
+        img.onerror = () => resolve(dataUrl);
+        img.onload = () => {
+            const mime = dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png';
+            let w = img.width, h = img.height, out = dataUrl;
+            for (let i = 0; i < 10 && out.length > maxChars && w > 120; i++) {
+                const s = Math.min(0.9, Math.max(0.5, Math.sqrt(maxChars / out.length)));
+                w = Math.round(w * s); h = Math.max(1, Math.round(h * s));
+                const c = document.createElement('canvas'); c.width = w; c.height = h;
+                const ctx = c.getContext('2d');
+                if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, 0, 0, w, h);
+                out = c.toDataURL(mime, 0.85);
+            }
+            resolve(out);
+        };
+        img.src = dataUrl;
+    });
 }
 
 // ==================== DATE PICKER ====================
