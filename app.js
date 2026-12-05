@@ -74,7 +74,22 @@ function _parseSignHash(hash) {
 
 // Phone photos are several MB. Everything a signer attaches is stored inside the
 // document (1MB cap), so images are scaled down before they are kept.
-function _compressImageFile(file, maxDim, mime, quality) {
+// 5.12.2026: a stamp or signature uploaded as a picture must not hide the document text under it.
+// JPEG has no transparency, so images that carry it (PNG/WebP/GIF) stay PNG, and with
+// opts.knockoutWhite the paper-white background of a scanned stamp becomes transparent too.
+function _hasAlphaType(file) { return /^image\/(png|webp|gif)$/i.test(file && file.type || ''); }
+function _knockoutWhite(ctx, w, h) {
+    const img = ctx.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+        const light = Math.min(d[i], d[i + 1], d[i + 2]);
+        if (light >= 235) d[i + 3] = 0;
+        else if (light > 200) d[i + 3] = Math.round(d[i + 3] * (235 - light) / 35);
+    }
+    ctx.putImageData(img, 0, 0);
+}
+function _compressImageFile(file, maxDim, mime, quality, opts) {
+    opts = opts || {};
+    if (opts.knockoutWhite || (opts.keepAlpha && _hasAlphaType(file))) mime = 'image/png';
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(reader.error);
@@ -92,6 +107,7 @@ function _compressImageFile(file, maxDim, mime, quality) {
                 const ctx = canvas.getContext('2d');
                 if (mime === 'image/jpeg') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
                 ctx.drawImage(img, 0, 0, w, h);
+                if (opts.knockoutWhite) _knockoutWhite(ctx, w, h);
                 resolve(canvas.toDataURL(mime, quality));
             };
             img.src = e.target.result;
@@ -2943,11 +2959,11 @@ function renderSignView(el) {
                         if (!showField) return '';
                         const typeLabels = { signature: 'שדה חתימה', date_auto: 'תאריך', date_manual: 'תאריך', fullname: 'שם מלא', id_number: 'תעודת זהות', text: 'שדה טקסט', number: 'מספר', file: 'קובץ', checkbox: '☐' };
                         return `<div class="sign-field ${canSign ? 'mine' : ''}" data-fid="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;border-radius:8px;
-                            ${val ? `background:${c.bg};border:1.5px solid ${c.border};` : canSign ? `background:${c.bg}80;border:2px solid ${c.border};` : `background:rgba(200,200,200,0.3);border:1px dashed #ccc;`}"
+                            ${val ? `background:transparent;border:none;` : canSign ? `background:${c.bg}80;border:2px solid ${c.border};` : `background:rgba(200,200,200,0.3);border:1px dashed #ccc;`}"
                             ${canSign ? `onclick="signField('${doc.id}',${JSON.stringify(f.id).replace(/"/g, '&quot;')})"` : ''}
                             ${f.required && canSign ? 'title="שדה חובה"' : ''}>
-                            ${f.signatureData ? `<img src="${f.signatureData}" style="width:100%;height:100%;object-fit:contain;" alt="חתימה">` :
-                              f.fileData ? `<img src="${f.fileData}" style="width:100%;height:100%;object-fit:contain;" alt="קובץ מצורף">` :
+                            ${f.signatureData ? `<img src="${f.signatureData}" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;" alt="חתימה">` :
+                              f.fileData ? `<img src="${f.fileData}" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;" alt="קובץ מצורף">` :
                               val ? `<span style="font-size:0.85em;font-weight:700;color:${c.text};padding:0 6px;text-align:center;width:100%;">${esc(val)}</span>` :
                               canSign ? `<span style="font-size:0.78em;color:${c.text};font-weight:700;text-align:center;width:100%;">${esc(f.label || typeLabels[f.type] || f.type)}${f.required ? ' <span style="color:#dc2626;font-weight:800;">*</span>' : ''}</span>` :
                               f.fixed && f.value ? `<span style="font-size:0.85em;font-weight:700;color:#1e293b;padding:0 6px;text-align:center;width:100%;">${esc(f.value)}</span>` :
@@ -3355,7 +3371,10 @@ async function buildSignedPdf(doc) {
                         const ratio = Math.min(fw / fImg.naturalWidth, fh / fImg.naturalHeight);
                         const drawW = fImg.naturalWidth * ratio;
                         const drawH = fImg.naturalHeight * ratio;
+                        // multiply: white pixels of an old JPEG stamp leave the text under it visible
+                        ctx.save(); ctx.globalCompositeOperation = 'multiply';
                         ctx.drawImage(fImg, fx + (fw - drawW) / 2, fy + (fh - drawH) / 2, drawW, drawH);
+                        ctx.restore();
                     } catch (e) { console.warn('[PDF] field image error:', e.message); }
                 } else if (val) {
                     const fontSize = Math.max(12, Math.round(14 / scale));
@@ -3523,9 +3542,13 @@ async function _downloadPdfCanvasFallback(doc) {
             if (fy + fh < yOffset || fy > yOffset + pageH) return;
             const adjY = fy - yOffset;
             if (f.signatureData && sigImages[f.id]) {
+                ctx.save(); ctx.globalCompositeOperation = 'multiply';
                 ctx.drawImage(sigImages[f.id], fx, adjY, fw, fh);
+                ctx.restore();
             } else if (f.fileData && fileImages[f.id]) {
+                ctx.save(); ctx.globalCompositeOperation = 'multiply';
                 ctx.drawImage(fileImages[f.id], fx, adjY, fw, fh);
+                ctx.restore();
             } else if (val) {
                 ctx.fillStyle = '#1e293b';
                 ctx.font = `bold ${14 * scale}px Heebo, Segoe UI, Arial, sans-serif`;
@@ -4036,7 +4059,7 @@ function handleSignUpload(e) {
 
 function processSignUploadFile(file) {
     if (!file.type.startsWith('image/')) { toast('יש להעלות קובץ תמונה בלבד', 'error'); return; }
-    _compressImageFile(file, 600, 'image/jpeg', 0.85).then(dataUrl => {
+    _compressImageFile(file, 600, 'image/jpeg', 0.85, { knockoutWhite: true }).then(dataUrl => {
         window._signUploadData = dataUrl;
         const preview = document.getElementById('signUploadPreview');
         const img = document.getElementById('signUploadImg');
@@ -4280,8 +4303,11 @@ function previewFileAttachment(input) {
                     else { w = Math.round(w * maxDim / h); h = maxDim; }
                 }
                 canvas.width = w; canvas.height = h;
-                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-                window._pendingFileData = canvas.toDataURL('image/jpeg', 0.7);
+                const fctx = canvas.getContext('2d');
+                const keepAlpha = _hasAlphaType(file);
+                if (!keepAlpha) { fctx.fillStyle = '#fff'; fctx.fillRect(0, 0, w, h); }
+                fctx.drawImage(img, 0, 0, w, h);
+                window._pendingFileData = keepAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.7);
                 window._pendingFileName = file.name;
                 const preview = document.getElementById('filePreviewArea');
                 const previewImg = document.getElementById('filePreviewImg');
@@ -4790,7 +4816,7 @@ function uploadFormFile(docId, fieldId, input) {
         render();
     };
     if (file.type.startsWith('image/')) {
-        _compressImageFile(file, 1000, 'image/jpeg', 0.7).then(store)
+        _compressImageFile(file, 1000, 'image/jpeg', 0.7, { keepAlpha: true }).then(store)
             .catch(() => toast('לא הצלחנו לקרוא את התמונה. אפשר לנסות תמונה אחרת', 'error'));
         return;
     }
