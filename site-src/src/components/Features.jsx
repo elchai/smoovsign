@@ -163,8 +163,8 @@ export function How() {
 }
 
 const PLANS = [
-  { name: 'Free', who: 'לשימוש אישי', m: 0, y: 0, per: 'לתמיד', items: ['10 שליחות בחודש', '2 נמענים למסמך', 'תבנית אחת', 'חתימה ידנית', 'קוד אימות למסמך'], cta: 'מתחילים בחינם', href: APP },
-  { name: 'Basic', who: 'ליחידים ועסקים קטנים', m: 29, y: 279, items: ['כל היכולות של Free', '30 שליחות בחודש', '5 תבניות', 'סנכרון ענן', 'הודעות במייל', 'קישור מילוי פומבי'], cta: 'תקופת ניסיון', href: APP, hot: true },
+  { name: 'ניסיון', who: 'מתחילים מיד בחינם', m: 0, y: 0, per: '2 מסמכים לניסיון', items: ['2 מסמכים לחתימה', 'חתימה מהנייד ומהמחשב', 'PDF חתום במייל', 'קוד אימות למסמך'], cta: 'מתחילים בחינם', href: APP },
+  { name: 'Basic', who: 'ליחידים ועסקים קטנים', m: 29, y: 279, items: ['כל היכולות של הניסיון', '30 שליחות בחודש', '5 תבניות', 'סנכרון ענן', 'הודעות במייל', 'קישור מילוי פומבי'], cta: 'תקופת ניסיון', href: APP, hot: true },
   { name: 'Pro', who: 'לעסקים בינוניים', m: 59, y: 569, items: ['כל היכולות של Basic', '100 שליחות בחודש', '15 תבניות', 'סבב חתימות לפי סדר', 'מעטפות מסמכים', 'הודעות במייל ובוואצאפ'], cta: 'תקופת ניסיון', href: APP },
   { name: 'Business', who: 'לחברות וצוותים', m: 129, y: 1249, items: ['כל היכולות של Pro', '300 שליחות בחודש', 'תבניות ללא הגבלה', 'ניהול עובדים והרשאות', 'יומן פעילות מפורט', 'גישת API'], cta: 'דברו איתנו', href: WA },
 ];
@@ -173,7 +173,7 @@ export function Pricing() {
   const [yearly, setYearly] = useState(false);
   return (
     <Section id="pricing">
-      <Heading eyebrow="מחירים" title="מסלול לכל גודל של עסק" lead="מתחילים בחינם וגדלים בהתאם לצורך." />
+      <Heading eyebrow="מחירים" title="מסלול לכל גודל של עסק" lead="מתחילים ב-2 מסמכים בחינם וממשיכים במנוי שמתאים לעסק." />
       <Reveal className="mb-8 flex items-center justify-center gap-3 text-sm font-bold">
         <span className={yearly ? 'text-slate-400' : 'text-ink'}>חודשי</span>
         <button type="button" aria-pressed={yearly} aria-label="מעבר בין חיוב חודשי לשנתי" onClick={() => setYearly((v) => !v)} className={`relative h-7 w-14 rounded-full transition ${yearly ? 'bg-brand-600' : 'bg-slate-300'}`}>

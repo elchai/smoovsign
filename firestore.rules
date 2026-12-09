@@ -8,6 +8,10 @@ rules_version = '2';
 //  - only the owner can delete, change ownership, the webhook target, or edit templates
 //  - a completed document is frozen for non-owners (only audit entries may be appended)
 //  - user profiles are private to their user and the plan field is server-side only
+//  - trial (9.12.2026): a signed-in owner creates a document of their own (send, share link, form, new
+//    template) only in the same batch that raises their sendCount by exactly one and stamps lastDocId with
+//    that document. At TRIAL_LIMIT documents creation stops until plan == 'full' (scripts/activate.mjs).
+//    Signers, template fill copies and the SDK (not signed in) are never counted, so sent links keep working.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -38,6 +42,31 @@ service cloud.firestore {
       return request.resource.data.get(key, null) == resource.data.get(key, null);
     }
 
+    function userPath() {
+      return /databases/$(database)/documents/smoov_users/$(request.auth.uid);
+    }
+
+    // Trial: 2 documents. Plan 'full' (set by an admin only) has no limit.
+    function quotaOk(docId) {
+      let before = get(userPath()).data;
+      let after = getAfter(userPath()).data;
+      return before.get('plan', 'trial') == 'full' || (
+        before.get('sendCount', 0) < 2
+        && after.get('sendCount', 0) == before.get('sendCount', 0) + 1
+        && after.get('lastDocId', '') == docId
+      );
+    }
+
+    // A copy made from a template fill link (#fill/tpl_x): carries the template owner's identity
+    function isFillCopy() {
+      let d = request.resource.data;
+      let tplId = d.get('templateId', '');
+      return tplId is string && isTemplateId(tplId) && ('signerUid' in d)
+        && exists(/databases/$(database)/documents/smoov_docs/$(tplId))
+        && get(/databases/$(database)/documents/smoov_docs/$(tplId)).data.get('ownerUid', '') == d.get('ownerUid', '')
+        && get(/databases/$(database)/documents/smoov_docs/$(tplId)).data.get('createdBy', '') == d.get('createdBy', '');
+    }
+
     match /smoov_docs/{docId} {
       allow get: if true;
 
@@ -46,7 +75,9 @@ service cloud.firestore {
 
       allow create: if safeId(docId)
         && request.resource.data.get('id', docId) == docId
-        && (!isTemplateId(docId) || isOwnerOf(request.resource.data));
+        && (isTemplateId(docId)
+          ? (isOwnerOf(request.resource.data) && quotaOk(docId))
+          : (!isOwnerOf(request.resource.data) || isFillCopy() || quotaOk(docId)));
 
       allow update: if request.resource.data.get('id', docId) == docId && (
         isOwnerOf(resource.data) || (
@@ -80,6 +111,7 @@ service cloud.firestore {
     match /smoov_users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.get('sendCount', 0) == 0
         && request.resource.data.get('plan', 'trial') in ['trial', 'full']
         && (request.resource.data.get('plan', 'trial') == 'trial' || myEmail() in [
           'elchaifinn@gmail.com',
@@ -87,8 +119,11 @@ service cloud.firestore {
           'sodot.ahava@gmail.com',
           'gdud1875idf@gmail.com'
         ]);
+      // sendCount only ever moves up by one (with a new document, see quotaOk)
       allow update: if signedIn() && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'uid']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'uid', 'planUpdatedAt'])
+        && (request.resource.data.get('sendCount', 0) == resource.data.get('sendCount', 0)
+          || request.resource.data.get('sendCount', 0) == resource.data.get('sendCount', 0) + 1);
       allow delete: if false;
     }
 
