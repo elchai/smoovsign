@@ -320,6 +320,130 @@ function toast(msg, type = 'success') {
     toast._timer = setTimeout(() => el.className = 'toast hidden', duration);
 }
 
+// ==================== TRIAL: 2 FREE DOCUMENTS (9.12.2026) ====================
+// The limit is enforced by firestore.rules. These helpers only explain it in the UI.
+const SMOOV_OWNER_WA = '972542012000';
+const WA_GLYPH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>';
+
+function trialBlocked() {
+    const t = typeof smoovTrialInfo === 'function' ? smoovTrialInfo() : null;
+    return !!(t && !t.full && t.left <= 0);
+}
+// Call at the top of every action that creates a document. True = blocked, the modal is already open.
+function trialGate() {
+    if (!trialBlocked()) return false;
+    showTrialOverModal();
+    return true;
+}
+// Send buttons stay visible after the trial: aria-disabled and a click that explains (never the disabled attribute)
+function trialLockAttrs() {
+    return trialBlocked() ? ' aria-disabled="true" data-trial-locked="1" style="opacity:.6;"' : '';
+}
+function trialBadgeHtml() {
+    const t = typeof smoovTrialInfo === 'function' ? smoovTrialInfo() : null;
+    if (!t || t.full) return '';
+    const base = 'display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:10px;font-size:0.8em;font-weight:600;text-align:center;font-family:var(--font);cursor:pointer;';
+    if (t.left <= 0) {
+        return `<button type="button" class="trial-pill" onclick="showTrialOverModal()" style="${base}background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">תקופת הניסיון הסתיימה · להפעלת מנוי</button>`;
+    }
+    const txt = t.left === 1 ? 'נשאר לך מסמך אחד לניסיון' : `נשארו לך ${t.left} מסמכים לניסיון`;
+    return `<button type="button" class="trial-pill" onclick="showTrialOverModal(true)" style="${base}background:var(--primary-light,#eff6ff);color:var(--primary,#2563eb);border:1px solid #bfdbfe;">${txt}</button>`;
+}
+function _trialWaLink() {
+    const u = (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser) || {};
+    const name = u.displayName || '';
+    const email = u.email || '';
+    const text = `היי אלחי, אני ${name}${email ? ` (${email})` : ''} ורוצה להפעיל מנוי לסמובסיין`.replace(/\s+/g, ' ');
+    return `https://wa.me/${SMOOV_OWNER_WA}?text=${encodeURIComponent(text)}`;
+}
+function closeTrialModal() {
+    const m = document.getElementById('trialModal');
+    if (m) m.remove();
+}
+// info=true: opened from the counter while documents are still left
+function showTrialOverModal(info) {
+    closeTrialModal();
+    const t = (typeof smoovTrialInfo === 'function' && smoovTrialInfo()) || { left: 0 };
+    const over = !info || t.left <= 0;
+    const m = document.createElement('div');
+    m.id = 'trialModal';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-labelledby', 'trialModalTitle');
+    m.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.onclick = (e) => { if (e.target === m) closeTrialModal(); };
+    m.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:28px 24px;position:relative;text-align:center;direction:rtl;font-family:var(--font);box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+        <button type="button" onclick="closeTrialModal()" aria-label="סגירה" style="position:absolute;top:10px;left:12px;background:none;border:none;font-size:1.5em;cursor:pointer;color:#64748b;">&times;</button>
+        <h2 id="trialModalTitle" style="font-size:1.3em;font-weight:800;margin:4px 0 10px;text-wrap:balance;">${over ? 'תקופת הניסיון הסתיימה' : 'תקופת הניסיון שלך'}</h2>
+        <p style="color:#475569;font-size:0.95em;line-height:1.7;margin:0 0 6px;text-wrap:balance;">${over ? 'שלחת את 2 המסמכים של הניסיון.' : (t.left === 1 ? 'נשאר לך מסמך אחד לניסיון מתוך 2.' : `נשארו לך ${t.left} מסמכים לניסיון מתוך 2.`)}</p>
+        <p style="color:#475569;font-size:0.95em;line-height:1.7;margin:0 0 6px;text-wrap:balance;">${over ? 'כדי להמשיך לשלוח מסמכים לחתימה מפעילים מנוי.' : 'עם מנוי שולחים מסמכים לחתימה בלי הגבלה.'}</p>
+        <p style="color:#475569;font-size:0.95em;line-height:1.7;margin:0 0 20px;text-wrap:balance;">המסמכים שכבר שלחת ממשיכים לעבוד כרגיל.</p>
+        <a href="${_trialWaLink()}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#25D366;color:#fff;font-weight:700;padding:12px 22px;border-radius:12px;text-decoration:none;font-size:1em;">${WA_GLYPH} להפעלת מנוי בוואצאפ</a>
+        <div style="margin-top:12px;font-size:0.8em;color:#94a3b8;">המנוי מופעל תוך זמן קצר אחרי הפנייה</div>
+    </div>`;
+    document.body.appendChild(m);
+    const esc = (e) => { if (e.key === 'Escape') { closeTrialModal(); document.removeEventListener('keydown', esc); } };
+    document.addEventListener('keydown', esc);
+}
+// The server refused a new document (trial over, e.g. a second tab): take it back and explain
+function handleTrialRefused(item, isTemplate) {
+    if (isTemplate) DM.templates = DM.templates.filter(t => t.id !== item.id);
+    else DM.docs = DM.docs.filter(d => d.id !== item.id);
+    save();
+    resetEditor();
+    DM.view = 'home';
+    render();
+    showTrialOverModal();
+}
+
+// Mobile number right after the first Google sign-in (required). Saved to smoov_users.phone,
+// which the signup alert (timchuron signupWelcome) reads to send the welcome message.
+function _normIlMobile(v) {
+    let d = String(v || '').replace(/\D/g, '');
+    if (d.startsWith('00972')) d = d.slice(5);
+    if (d.startsWith('972')) d = d.slice(3);
+    if (d.length === 9 && d.startsWith('5')) d = '0' + d;
+    return /^05\d{8}$/.test(d) ? d : '';
+}
+function maybeAskPhone(user, profile) {
+    if (!user || !profile || profile.phone || profile.plan === 'full') return;
+    const h = window.location.hash || '';
+    if (h.startsWith('#sign/') || h.startsWith('#fill/')) return;
+    if (document.getElementById('phoneModal')) return;
+    const m = document.createElement('div');
+    m.id = 'phoneModal';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-labelledby', 'phoneModalTitle');
+    m.style.cssText = 'position:fixed;inset:0;z-index:10001;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+    m.innerHTML = `<form id="phoneForm" style="background:#fff;border-radius:16px;max-width:400px;width:100%;padding:28px 24px;text-align:center;direction:rtl;font-family:var(--font);box-shadow:0 20px 50px rgba(0,0,0,0.25);">
+        <h2 id="phoneModalTitle" style="font-size:1.25em;font-weight:800;margin:0 0 8px;text-wrap:balance;">ברוכים הבאים לסמובסיין</h2>
+        <p style="color:#475569;font-size:0.92em;line-height:1.7;margin:0 0 4px;text-wrap:balance;">יש לך 2 מסמכים לחתימה בחינם לניסיון.</p>
+        <p style="color:#475569;font-size:0.92em;line-height:1.7;margin:0 0 16px;text-wrap:balance;">נשאר רק להשאיר מספר נייד לעדכונים ולתמיכה.</p>
+        <label for="phoneInput" style="display:block;text-align:right;font-weight:600;font-size:0.88em;margin-bottom:6px;">טלפון נייד</label>
+        <input id="phoneInput" type="tel" inputmode="tel" autocomplete="tel" required placeholder="050-0000000" class="form-input" style="width:100%;direction:ltr;text-align:right;font-size:1em;">
+        <div id="phoneErr" role="alert" style="color:#dc2626;font-size:0.82em;min-height:1.3em;margin-top:6px;text-align:right;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px;padding:12px;">המשך למערכת</button>
+    </form>`;
+    document.body.appendChild(m);
+    const input = m.querySelector('#phoneInput');
+    setTimeout(() => input && input.focus(), 50);
+    m.querySelector('#phoneForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const phone = _normIlMobile(input.value);
+        const err = m.querySelector('#phoneErr');
+        if (!phone) { err.textContent = 'יש להזין מספר נייד ישראלי תקין, למשל 0501234567'; input.focus(); return; }
+        err.textContent = '';
+        const btn = m.querySelector('button[type=submit]');
+        btn.disabled = true; btn.textContent = 'שומר...';
+        const ok = typeof firebaseSaveUserPhone === 'function' ? await firebaseSaveUserPhone(user.uid, phone) : false;
+        if (!ok) { btn.disabled = false; btn.textContent = 'המשך למערכת'; err.textContent = 'השמירה נכשלה. בדקו את החיבור ונסו שוב'; return; }
+        profile.phone = phone;
+        m.remove();
+        toast('תודה! אפשר להתחיל לשלוח מסמכים');
+    };
+}
+
 // ==================== NAVIGATION ====================
 function switchView(view) {
     DM.view = view;
@@ -349,13 +473,14 @@ function renderSidebar() {
     const isDocView = v.startsWith('docs_') || v === 'home';
 
     sb.innerHTML = `
-        <button class="sidebar-send-btn" onclick="newDocument()">
+        <button class="sidebar-send-btn" onclick="newDocument()"${trialLockAttrs()}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
             שלח מסמך
         </button>
-        <button class="sidebar-send-btn" style="background:linear-gradient(135deg,#059669,#10b981);margin-top:6px;" onclick="startFormBuilder()">
+        <button class="sidebar-send-btn" style="background:linear-gradient(135deg,#059669,#10b981);margin-top:6px;${trialBlocked() ? 'opacity:.6;' : ''}" onclick="startFormBuilder()"${trialBlocked() ? ' aria-disabled="true" data-trial-locked="1"' : ''}>
             ${ICO.doc} צור טופס חדש
         </button>
+        ${trialBadgeHtml()}
 
         <button class="sidebar-item ${v === 'home' ? 'active' : ''}" onclick="switchView('home')">
             <span class="sidebar-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
@@ -1068,6 +1193,7 @@ function editTemplate(id) {
 
 // ==================== NEW DOCUMENT / TEMPLATE ====================
 function newDocument() {
+    if (trialGate()) return;
     resetEditor();
     DM.isTemplate = false;
     DM.view = 'create';
@@ -1075,6 +1201,7 @@ function newDocument() {
 }
 
 function newTemplate() {
+    if (trialGate()) return;
     resetEditor();
     DM.isTemplate = true;
     DM.view = 'create';
@@ -1152,15 +1279,15 @@ function renderNextBtn() {
     if (!el) return;
     const maxStep = DM.isTemplate ? 2 : 4;
     if (DM.isTemplate && DM.step === 2) {
-        el.innerHTML = `<button class="btn btn-success btn-lg" onclick="saveTemplate()">שמור תבנית</button>`;
+        el.innerHTML = `<button class="btn btn-success btn-lg" onclick="saveTemplate()"${DM.editingTemplateId ? '' : trialLockAttrs()}>שמור תבנית</button>`;
     } else if (DM.step < maxStep) {
         const disabled = DM.step === 1 && !DM.docImage ? 'disabled' : '';
         el.innerHTML = `<button class="btn btn-primary btn-lg" onclick="goStep(${DM.step + 1})" ${disabled}>הבא</button>`;
     } else {
         if (DM.recipients.length === 0 || DM.recipients.every(r => !r.name || !r.name.trim())) {
-            el.innerHTML = `<button class="btn btn-success btn-lg" onclick="createLinkOnly()">צור קישור לשיתוף</button>`;
+            el.innerHTML = `<button class="btn btn-success btn-lg" onclick="createLinkOnly()"${trialLockAttrs()}>צור קישור לשיתוף</button>`;
         } else {
-            el.innerHTML = `<button class="btn btn-success btn-lg" onclick="sendDocument()">שלח מסמך</button>`;
+            el.innerHTML = `<button class="btn btn-success btn-lg" onclick="sendDocument()"${trialLockAttrs()}>שלח מסמך</button>`;
         }
     }
 }
@@ -2278,6 +2405,7 @@ function renderSend(el) {
 }
 
 function createLinkOnly() {
+    if (trialGate()) return;
     try {
         if (DM.fields.length === 0) { toast('יש להוסיף לפחות שדה אחד', 'error'); return; }
         if (!DM.docImage) { toast('יש להעלות מסמך קודם', 'error'); return; }
@@ -2304,8 +2432,11 @@ function createLinkOnly() {
         };
         DM.docs.push(doc);
         save();
-        if (typeof firebaseSaveDoc === 'function') {
-            firebaseSaveDoc(doc).then(ok => { if (ok) console.log('Document saved to Firebase'); });
+        if (typeof firebaseCreateOwnedDoc === 'function') {
+            firebaseCreateOwnedDoc(doc).then(res => {
+                if (res.ok) { console.log('Document saved to Firebase'); renderSidebar(); }
+                else if (res.code === 'trial_over') handleTrialRefused(doc);
+            });
         }
         resetEditor();
         showLinkSuccess(doc);
@@ -2408,6 +2539,7 @@ function copySignLink(btn, url) {
 function saveAsTemplateFromDoc(docId) {
     const doc = DM.docs.find(d => d.id === docId);
     if (!doc) return;
+    if (trialGate()) return;
     const tpl = {
         id: _newId('tpl_'),
         name: doc.fileName,
@@ -2424,7 +2556,9 @@ function saveAsTemplateFromDoc(docId) {
     };
     DM.templates.push(tpl);
     save();
-    if (typeof firebaseSaveTemplate === 'function') firebaseSaveTemplate(tpl);
+    if (typeof firebaseSaveTemplate === 'function') firebaseSaveTemplate(tpl, { isNew: true }).then(ok => {
+        if (!ok && window._smoovLastSaveError === 'trial_over') handleTrialRefused(tpl, true);
+    });
     toast('התבנית נשמרה בהצלחה!');
 }
 
@@ -2443,6 +2577,7 @@ function _readCcEmails() {
 let _sendingDoc = false;
 function sendDocument() {
     if (_sendingDoc) return;
+    if (trialGate()) return;
     if (DM.recipients.length === 0) { toast('יש להוסיף לפחות נמען אחד', 'error'); return; }
     const emptyNames = DM.recipients.filter(r => !r.name || !r.name.trim());
     if (emptyNames.length > 0) { toast('יש להזין שם לכל הנמענים', 'error'); return; }
@@ -2480,10 +2615,11 @@ function sendDocument() {
         rememberRecipients(doc.recipients);
 
         // Save to Firebase for cross-browser signing
-        if (typeof firebaseSaveDoc === 'function') {
-            firebaseSaveDoc(doc).then(ok => {
+        if (typeof firebaseCreateOwnedDoc === 'function') {
+            firebaseCreateOwnedDoc(doc).then(res => {
+                if (res.code === 'trial_over') { handleTrialRefused(doc); return; }
                 // Signing order: the first signer also gets the link by email when they have one
-                if (ok && doc.signingOrder) smoovMail('turn', doc);
+                if (res.ok && doc.signingOrder) smoovMail('turn', doc);
             });
         }
 
@@ -2519,6 +2655,7 @@ function sendDocument() {
 let _savingTemplate = false;
 async function saveTemplate() {
     if (_savingTemplate) return;
+    if (!DM.editingTemplateId && trialGate()) return;
     if (!DM.docImage) { toast('יש להעלות מסמך קודם', 'error'); return; }
     if (DM.fields.length === 0) { toast('יש להוסיף לפחות שדה אחד', 'error'); return; }
     _savingTemplate = true;
@@ -2554,8 +2691,11 @@ async function saveTemplate() {
 
         // Save to Firebase so external users can load via #fill/ link
         if (typeof firebaseSaveTemplate === 'function') {
-            const saved = await firebaseSaveTemplate(tpl);
+            const isNew = !DM.editingTemplateId;
+            const saved = await firebaseSaveTemplate(tpl, { isNew });
+            if (!saved && isNew && window._smoovLastSaveError === 'trial_over') { _savingTemplate = false; handleTrialRefused(tpl, true); return; }
             if (!saved) toast('התבנית נשמרה מקומית, אך לא הועלתה לענן', 'error');
+            else if (isNew) renderSidebar();
         }
 
         showTemplateLinkSuccess(tpl);
@@ -5945,9 +6085,12 @@ function onAuthStateChanged(user) {
 
         // Load user profile (trial/full plan)
         if (typeof ensureUserProfile === 'function') {
-            ensureUserProfile(user).then(profile => {
+            DM._userProfile = null;
+            _smoovProfilePromise = ensureUserProfile(user);
+            _smoovProfilePromise.then(profile => {
                 DM._userProfile = profile;
                 render(); // re-render with profile info (trial badge, template visibility)
+                maybeAskPhone(user, profile);
             });
         }
 
@@ -6010,6 +6153,7 @@ if (_initHash.startsWith('#sign/') || _initHash.startsWith('#share/') || _initHa
 // ==================== FORM BUILDER ====================
 
 function startFormBuilder() {
+    if (trialGate()) return;
     DM.step = 1;
     DM.formTitle = '';
     DM.formDescription = '';
@@ -6077,7 +6221,7 @@ function renderFormNextBtn() {
             el.innerHTML = `<button class="btn btn-primary btn-lg" onclick="goFormStep(${DM.step + 1})" ${disabled}>הבא</button>`;
         }
     } else {
-        el.innerHTML = `<button class="btn btn-success btn-lg" onclick="sendForm()">שלח טופס</button>`;
+        el.innerHTML = `<button class="btn btn-success btn-lg" onclick="sendForm()"${trialLockAttrs()}>שלח טופס</button>`;
     }
 }
 
@@ -6343,6 +6487,7 @@ function renderFormSend(el) {
 }
 
 function sendForm() {
+    if (trialGate()) return;
     if (DM.formFields.length === 0) { toast('יש להוסיף לפחות שדה אחד', 'error'); return; }
     if (!DM.formTitle.trim()) { toast('יש להזין כותרת לטופס', 'error'); return; }
 
@@ -6370,18 +6515,22 @@ function sendForm() {
 
     DM.docs.push(doc);
 
-    // Save as template if checkbox is checked
+    // Save as template if checkbox is checked (after the form itself is saved: each is one trial document)
     const saveAsTpl = document.getElementById('formSaveAsTemplate')?.checked;
-    if (saveAsTpl) {
-        _saveFormDocAsTemplate(doc);
-    }
 
     save();
 
     // Save to Firebase
-    if (typeof firebaseSaveDoc === 'function') {
-        firebaseSaveDoc(doc).then(ok => {
-            if (ok) console.log('Form saved to Firebase');
+    if (typeof firebaseCreateOwnedDoc === 'function') {
+        firebaseCreateOwnedDoc(doc).then(res => {
+            if (res.code === 'trial_over') { handleTrialRefused(doc); return; }
+            if (res.ok) console.log('Form saved to Firebase');
+            if (saveAsTpl) {
+                if (trialBlocked()) { toast('הטופס נשלח. לשמירה כתבנית צריך מנוי', 'error'); renderSidebar(); return; }
+                _saveFormDocAsTemplate(doc);
+                save();
+            }
+            renderSidebar();
         });
     }
 
@@ -6422,7 +6571,13 @@ function _saveFormDocAsTemplate(doc) {
         ownerUid: (typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser && smoovCurrentUser.uid) || ''
     };
     DM.templates.push(tpl);
-    if (typeof firebaseSaveTemplate === 'function') firebaseSaveTemplate(tpl);
+    if (typeof firebaseSaveTemplate === 'function') firebaseSaveTemplate(tpl, { isNew: true }).then(ok => {
+        if (!ok && window._smoovLastSaveError === 'trial_over') {
+            DM.templates = DM.templates.filter(t => t.id !== tpl.id);
+            save();
+            toast('הטופס נשמר. לשמירה כתבנית צריך מנוי', 'error');
+        }
+    });
     return tpl;
 }
 

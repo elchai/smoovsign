@@ -33,8 +33,8 @@ export function Marquee() {
 // מספרים גדולים על רקע כהה. רק עובדות מהמוצר
 export function BigStats() {
   const items = [
-    { to: 0, prefix: '₪', ltr: true, label: 'מסלול Free לתמיד', note: '10 שליחות בחודש להתחלה' },
-    { to: 4, ltr: true, label: 'מסלולים', note: 'מחינם ועד Business' },
+    { to: 2, ltr: true, label: 'מסמכים בחינם לניסיון', note: 'מתחילים מיד בהרשמה עם גוגל' },
+    { to: 4, ltr: true, label: 'מסלולים', note: 'מניסיון חינם ועד Business' },
     { to: 8, ltr: true, label: 'סוגי שדות', note: 'חתימה ותאריך וטקסט וקובץ ועוד' },
     { to: 1, ltr: true, label: 'קישור לכל חותם', note: 'נפתח ישירות בדפדפן בנייד או במחשב' },
   ];
