@@ -2618,6 +2618,7 @@ function sendDocument() {
         if (typeof firebaseCreateOwnedDoc === 'function') {
             firebaseCreateOwnedDoc(doc).then(res => {
                 if (res.code === 'trial_over') { handleTrialRefused(doc); return; }
+                if (res.ok) renderSidebar();
                 // Signing order: the first signer also gets the link by email when they have one
                 if (res.ok && doc.signingOrder) smoovMail('turn', doc);
             });
