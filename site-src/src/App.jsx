@@ -3,6 +3,7 @@ import { Header, Hero } from './components/Hero.jsx';
 import { Bento, Audience, How, Pricing } from './components/Features.jsx';
 import { Marquee, BigStats, ClientSection, Wordmark } from './components/Extras.jsx';
 import { Security, Faq, Join, Footer, Floating } from './components/Closing.jsx';
+import { SystemVideo } from './components/SystemVideo.jsx';
 import { bindPrepositions } from './lib/nb.js';
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
       <main id="main">
         <Hero />
         <Marquee />
+        <SystemVideo />
         <BigStats />
         <Bento />
         <Audience />
