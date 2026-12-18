@@ -169,13 +169,13 @@ export function Hero() {
       <div className="pointer-events-none absolute -top-40 start-1/4 h-[560px] w-[560px] rounded-full bg-aqua/20 blur-[130px]" />
       <div className="pointer-events-none absolute -bottom-40 end-0 h-[460px] w-[460px] rounded-full bg-brand-500/30 blur-[130px]" />
       <div className="relative mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-[1.02fr_1fr]">
-        <div>
-          <motion.p {...up(0)} className="mono-tag-dark inline-flex items-center gap-2 rounded-full border border-aqua/30 bg-aqua/10 px-4 py-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-pulseRing rounded-full bg-aqua" /><span className="relative h-2 w-2 rounded-full bg-aqua" /></span>מערכת מתקדמת לחתימה דיגיטלית על מסמכים וטפסים</motion.p>
-          <motion.h1 {...up(0.08)} className="mt-6 text-[2.55rem] font-black leading-[1.06] tracking-tight sm:text-6xl lg:text-[4.3rem]">
-            <span className="bg-gradient-to-b from-white to-brand-100 bg-clip-text text-transparent">מערכת מתקדמת </span><span className="bg-gradient-to-l from-[#7dd3fc] to-aqua bg-clip-text text-transparent">לחתימה דיגיטלית</span>
+        <div className="hero-m">
+          <motion.p {...up(0)} className="mono-tag-dark inline-flex items-center gap-2 rounded-full border border-aqua/30 bg-aqua/10 px-4 py-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-pulseRing rounded-full bg-aqua" /><span className="relative h-2 w-2 rounded-full bg-aqua" /></span><span className="max-sm:flex max-sm:flex-col max-sm:text-center"><span>מערכת מתקדמת לחתימה דיגיטלית </span><span>על מסמכים וטפסים</span></span></motion.p>
+          <motion.h1 {...up(0.08)} style={{ '--hk': 0.1294 }} className="hero-h1 mt-6 text-[2.55rem] font-black leading-[1.06] tracking-tight sm:text-6xl lg:text-[4.3rem]">
+            <span className="hl"><span className="bg-gradient-to-b from-white to-brand-100 bg-clip-text text-transparent">מערכת מתקדמת </span></span><span className="hl"><span className="bg-gradient-to-l from-[#7dd3fc] to-aqua bg-clip-text text-transparent">לחתימה דיגיטלית</span></span>
           </motion.h1>
-          <motion.p {...up(0.16)} className="mt-6 max-w-xl text-lg leading-relaxed text-white/70 sm:text-xl">
-            מעלים PDF ומסמנים איפה לחתום ואז שולחים קישור. החותם חותם מהנייד או מהמחשב ואתם מקבלים PDF חתום עם סטטוס ויומן פעילות לכל מסמך.
+          <motion.p {...up(0.16)} className="hero-p mt-6 max-w-xl text-lg leading-relaxed text-white/70 sm:text-xl">
+            <span className="hs">מעלים PDF ומסמנים איפה לחתום ואז שולחים קישור. </span><span className="hs">החותם חותם מהנייד או מהמחשב ואתם מקבלים PDF חתום עם סטטוס ויומן פעילות לכל מסמך.</span>
           </motion.p>
           <motion.div {...up(0.24)} className="mt-9 grid gap-3 sm:flex sm:flex-wrap">
             <a href={WA} rel="noopener" className="btn-cta"><WhatsAppIcon size={20} />דברו איתנו בוואצאפ<ArrowLeft size={18} strokeWidth={STROKE} /></a>
