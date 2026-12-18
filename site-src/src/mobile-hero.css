@@ -1,0 +1,25 @@
+/* פתיחה בנייד (מתחת ל-640px): כל שורה בכותרת עומדת לבד והגופן נגזר מרוחב המסך,
+   כך שהשורה הארוכה ממלאת את רוחב התוכן. --hk = גודל הגופן חלקי רוחב השורה הארוכה (נמדד בפועל).
+   מי שמשנה את נוסח הכותרת חייב למדוד מחדש את --hk. במחשב אין לקובץ הזה השפעה. */
+@media (max-width: 639.98px) {
+  .hero-m { container-type: inline-size; text-align: center; }
+  h1.hero-h1 {
+    font-size: calc((100vw - 2.5rem) * var(--hk));
+    font-size: calc(min(100cqi, 30rem) * var(--hk));
+    line-height: 1.16;
+    text-wrap: nowrap;
+  }
+  .hero-h1 .hl { display: block; white-space: nowrap; }
+  .hero-p { font-size: 1.0625rem; line-height: 1.65; text-wrap: pretty; }
+  .hero-p .hs { display: block; }
+  .hero-p > span + span { margin-top: .3rem; }
+  .hero-m > .flex-wrap { justify-content: center; }
+  .hero-m > .flex-wrap > a { flex: 1 1 100%; }
+  .hero-m > ul { display: grid; justify-content: start; gap: .5rem; width: fit-content; margin-inline: auto; text-align: start; }
+  /* טקסט רץ ממלא את רוחב הכרטיס. איזון שורות (balance) חתך אותו באמצע והשאיר צד שמאל ריק */
+  main :is(p, li, h3, summary):not([role='img'] *, [aria-hidden='true'] *) { text-wrap: pretty; }
+  /* כותרות המקטעים ממורכזות כמו הפתיחה */
+  main :has(> h2) { text-align: center; }
+  main h2.text-4xl { font-size: 1.85rem; }
+  main :has(> h2) > :not(h2, p, span) { text-align: start; }
+}
