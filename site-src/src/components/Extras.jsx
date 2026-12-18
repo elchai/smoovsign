@@ -77,9 +77,11 @@ export function ClientSection() {
         </div>
         <div className="relative mx-auto flex w-full max-w-[560px] justify-center gap-6 pb-20 pt-16">
           <div className="absolute inset-x-0 top-1/2 -z-10 h-72 -translate-y-1/2 rounded-full bg-aqua/25 blur-[90px]" />
-          <PhoneMock start={0} className="w-[210px] sm:w-[240px]" client={{ signer: 'מיכל אזולאי', doc: 'אישור הצטרפות לחוג', sender: 'חוג הציור של נועה', date: '14.11.2026' }} />
+          <PhoneMock start={0} className="w-[210px] sm:w-[240px]" client={{ signer: 'מיכל אזולאי', doc: 'אישור הצטרפות לחוג', sender: 'חוג הציור של נועה', date: '14.11.2026', channel: 'וואצאפ', pages: '2', fields: '3', sent: '14.11 · 18:05', expires: '7 ימים',
+            timeline: [['נשלח בוואצאפ', '18:05'], ['המסמך נפתח', '18:12'], ['נחתם מהנייד', '18:14'], ['עותק חתום נשלח', '18:14']] }} />
           <motion.div initial={reduce ? false : { y: 40, opacity: 0 }} whileInView={{ y: 0, opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.8, delay: 0.15 }} className="mt-14 hidden sm:block">
-            <PhoneMock start={2} interval={4600} className="w-[240px]" client={{ signer: 'אורי בן דוד', doc: 'הסכם שירותי ייעוץ', sender: 'משרד ייעוץ פיננסי', date: '02.12.2026' }} />
+            <PhoneMock start={2} lane={1} className="w-[240px]" client={{ signer: 'אורי בן דוד', doc: 'הסכם שירותי ייעוץ', sender: 'משרד ייעוץ פיננסי', date: '02.12.2026', channel: 'מייל', pages: '5', fields: '6', sent: '01.12 · 09:30', expires: '14 ימים',
+              timeline: [['נשלח במייל', '09:30'], ['המסמך נפתח', '11:02'], ['נחתם מהמחשב', '11:09'], ['עותק חתום נשלח', '11:09']] }} />
           </motion.div>
           <PhoneChip icon={Send} text="קישור לחתימה נשלח" sub="במייל או בוואצאפ" tone="bg-brand-100 text-brand-700" className="inset-x-0 top-0 mx-auto w-max animate-floaty [animation-delay:0.7s]" delay={0.3} />
           <PhoneChip icon={CheckCheck} text="המסמך נחתם" sub="PDF חתום נשמר" tone="bg-leaf-light text-leaf" className="inset-x-0 bottom-0 mx-auto w-max animate-floaty [animation-delay:1.5s]" delay={0.5} />
