@@ -35,3 +35,17 @@
   .btn-line { @apply btn border border-white/25 bg-white/5 text-white backdrop-blur hover:bg-white/10; }
 }
 @media (prefers-reduced-motion: reduce) { .animate-marquee, .animate-floaty, .animate-pulseRing { animation: none !important; } }
+
+/* נייד בלבד: בכרטיסי אייקון האייקון גדול יותר ויושב בצד שמאל במקום השטח הריק, והטקסט נשאר מימין */
+@media (max-width: 639px) {
+  .group:has(> .icon-box + h3) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-content: start; }
+  .group:has(> .icon-box + h3) > * { grid-column: 1 / -1; }
+  .group:has(> .icon-box + h3) > .absolute { grid-column: auto; }
+  .group:has(> .icon-box + h3) > h3 { grid-column: 1; margin-top: 0; align-self: end; }
+  .group:has(> .icon-box + h3) > h3 + p { grid-column: 1; }
+  .group > .icon-box:has(+ h3) { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 72px !important; height: 72px !important; }
+  .group > .icon-box:has(+ h3) > svg { width: 36px; height: 36px; }
+  /* שורת כותרת ושורת מספר הצעד */
+  .group > .flex > .icon-box { order: 2; margin-inline-start: auto; width: 64px !important; height: 64px !important; }
+  .group > .flex > .icon-box > svg { width: 32px; height: 32px; }
+}
