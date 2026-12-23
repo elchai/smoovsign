@@ -20,6 +20,13 @@ const NAV = [
 
 export function Header() {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const out = (e) => { if (!e.target.closest('header')) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
+  }, [open]);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 12);
@@ -46,8 +53,8 @@ export function Header() {
       </div>
       <AnimatePresence>
         {open && (
-          <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/10 bg-night lg:hidden" aria-label="תפריט נייד">
-            <div className="grid gap-1 px-5 py-4">
+          <motion.nav data-menu="drop" initial={{ opacity: 0, y: -8, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.96 }} transition={{ duration: 0.18 }} className="absolute end-3 top-full mt-2 max-h-[calc(100dvh-6.5rem)] w-[17rem] max-w-[calc(100vw-1.5rem)] origin-top-left overflow-y-auto rounded-3xl shadow-2xl border border-white/10 bg-night lg:hidden" aria-label="תפריט נייד">
+            <div className="grid gap-1 p-3">
               {NAV.map(([h, l]) => <a key={h} href={h} onClick={() => setOpen(false)} className="rounded-xl px-3 py-3 font-medium text-white/80 hover:bg-white/10">{l}</a>)}
               <a href="#join" onClick={() => setOpen(false)} className="btn-cta mt-2">דברו איתנו</a>
               <a href={APP} className="btn-line">כניסה למערכת</a>
