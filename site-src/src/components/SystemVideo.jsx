@@ -4,8 +4,8 @@ import { STROKE, Heading, Section, Reveal } from './ui.jsx';
 
 // סרטון היכולות: נטען רק כשמגיעים אליו, מתנגן בלי קול, ולחיצה מתחילה אותו מההתחלה עם קול.
 // בנייד מוצגת הגרסה לאורך, כדי שמסכי המערכת יהיו קריאים.
-const WIDE = { src: '/video/smoovsign.mp4', poster: '/video/smoovsign.jpg' };
-const TALL = { src: '/video/smoovsign-tall.mp4', poster: '/video/smoovsign-tall.jpg' };
+const WIDE = { src: '/video/smoovsign-v2.mp4', poster: '/video/smoovsign-v2.jpg' };
+const TALL = { src: '/video/smoovsign-v2-tall.mp4', poster: '/video/smoovsign-v2-tall.jpg' };
 
 export function SystemVideo() {
   const ref = useRef(null);
