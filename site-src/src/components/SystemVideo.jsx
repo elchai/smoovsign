@@ -7,6 +7,9 @@ import { STROKE, Heading, Section, Reveal } from './ui.jsx';
 const WIDE = { src: '/video/smoovsign-v3.mp4', poster: '/video/smoovsign-v3.jpg' };
 const TALL = { src: '/video/smoovsign-v3-tall.mp4', poster: '/video/smoovsign-v3-tall.jpg' };
 
+// כלל קבוע (אלחי, 29.12.2026): הכפתור אדום כל עוד הקול פועל, וחוזר לצבע הרגיל בהשתקה, בעצירה ובסוף הסרטון.
+const SOUND_ON = '!bg-none !bg-[#dc2626] !text-white !shadow-[0_12px_30px_-8px_rgba(220,38,38,.6)] hover:!bg-[#b91c1c] hover:!brightness-100';
+
 export function SystemVideo() {
   const ref = useRef(null);
   const soundRef = useRef(false);
@@ -14,6 +17,7 @@ export function SystemVideo() {
   const [tall] = useState(() => window.matchMedia('(max-width: 639px)').matches);
   const [load, setLoad] = useState(false);
   const [sound, setSound] = useState(false);
+  const [paused, setPaused] = useState(false);
   const file = tall ? TALL : WIDE;
 
   const play = () => {
@@ -41,10 +45,20 @@ export function SystemVideo() {
     const on = !sound;
     setLoad(true);
     v.muted = !on;
-    if (on) v.currentTime = 0;
+    if (on) { v.currentTime = 0; if (!v.volume) v.volume = 1; }
+    setPaused(false);
     soundRef.current = on;
     setSound(on);
     if (load && (on || inView.current)) play();
+  };
+
+  // השתקה או הפעלה מהפקדים של הנגן עצמו
+  const syncSound = () => {
+    const v = ref.current;
+    const on = !v.muted && v.volume > 0;
+    if (on === soundRef.current) return;
+    soundRef.current = on;
+    setSound(on);
   };
 
   return (
@@ -61,13 +75,16 @@ export function SystemVideo() {
             loop
             playsInline
             controls={sound}
+            onPlay={() => setPaused(false)}
+            onPause={() => setPaused(true)}
+            onVolumeChange={syncSound}
             preload="none"
             aria-label="סרטון שמציג את היכולות של סמובסיין, עם כתוביות בעברית"
             className={`block w-full ${tall ? 'aspect-[9/16]' : 'aspect-video'}`}
           />
         </div>
         <div className="mt-6 text-center">
-          <button type="button" onClick={toggle} className="btn-cta !py-3">
+          <button type="button" onClick={toggle} className={`btn-cta !py-3 ${sound && !paused ? SOUND_ON : ''}`}>
             {sound ? <VolumeX size={18} strokeWidth={STROKE} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={STROKE} aria-hidden="true" />}
             {sound ? 'השתקה' : 'הפעלה עם קול'}
           </button>
