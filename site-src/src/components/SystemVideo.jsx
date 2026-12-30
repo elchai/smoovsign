@@ -8,7 +8,7 @@ const WIDE = { src: '/video/smoovsign-v3.mp4', poster: '/video/smoovsign-v3.jpg'
 const TALL = { src: '/video/smoovsign-v3-tall.mp4', poster: '/video/smoovsign-v3-tall.jpg' };
 
 // כלל קבוע (אלחי, 29.12.2026): הכפתור אדום כל עוד הקול פועל, וחוזר לצבע הרגיל בהשתקה, בעצירה ובסוף הסרטון.
-const SOUND_ON = '!bg-none !bg-[#dc2626] !text-white !shadow-[0_12px_30px_-8px_rgba(220,38,38,.6)] hover:!bg-[#b91c1c] hover:!brightness-100';
+const SOUND_ON = '!bg-none !bg-[#e11d1d] !text-white !shadow-[0_12px_30px_-8px_rgba(225,29,29,.65)] hover:!bg-[#e11d1d] hover:!brightness-100';
 
 export function SystemVideo() {
   const ref = useRef(null);
@@ -61,6 +61,7 @@ export function SystemVideo() {
     setSound(on);
   };
 
+  const on = sound && !paused;
   return (
     <Section id="video">
       <Heading eyebrow="סרטון קצר" title="המערכת בפעולה" lead="מהעלאת המסמך ועד החתימה, ב-36 שניות." />
@@ -84,9 +85,10 @@ export function SystemVideo() {
           />
         </div>
         <div className="mt-6 text-center">
-          <button type="button" onClick={toggle} className={`btn-cta !py-3 ${sound && !paused ? SOUND_ON : ''}`}>
-            {sound ? <VolumeX size={18} strokeWidth={STROKE} aria-hidden="true" /> : <Volume2 size={18} strokeWidth={STROKE} aria-hidden="true" />}
+          <button type="button" onClick={toggle} className={`btn-cta !py-3 ${on ? SOUND_ON : ''}`}>
             {sound ? 'השתקה' : 'הפעלה עם קול'}
+            {/* רמקול פעיל כשהקול פועל, מושתק כשלא (אלחי, 30.12.2026) */}
+            {on ? <Volume2 size={22} strokeWidth={STROKE} aria-hidden="true" /> : <VolumeX size={22} strokeWidth={STROKE} aria-hidden="true" />}
           </button>
         </div>
       </Reveal>
