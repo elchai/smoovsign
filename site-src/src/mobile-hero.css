@@ -11,13 +11,12 @@
   }
   .hero-h1 .hl { display: block; white-space: nowrap; }
   .hero-p { font-size: 1.0625rem; line-height: 1.65; text-wrap: pretty; }
-  .hero-p .hs { display: block; }
-  .hero-p > span + span { margin-top: .3rem; }
+  .hero-p .hs { display: inline; }
   .hero-m > .flex-wrap { justify-content: center; }
   .hero-m > .flex-wrap > a { flex: 1 1 100%; }
   .hero-m > ul { display: grid; justify-content: start; gap: .5rem; width: fit-content; margin-inline: auto; text-align: start; }
-  /* טקסט רץ ממלא את רוחב הכרטיס. איזון שורות (balance) חתך אותו באמצע והשאיר צד שמאל ריק */
-  main :is(p, li, h3, summary):not([role='img'] *, [aria-hidden='true'] *) { text-wrap: pretty; }
+  /* כותרת קטנה ממלאת את רוחב הכרטיס. איזון שורות (balance) חתך אותה באמצע והשאיר צד שמאל ריק */
+  main :is(h3, summary):not([role='img'] *, [aria-hidden='true'] *) { text-wrap: pretty; }
   /* כותרות המקטעים ממורכזות כמו הפתיחה */
   main :has(> h2) { text-align: center; }
   main h2.text-4xl { font-size: 1.85rem; }

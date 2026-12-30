@@ -5,7 +5,9 @@
 @layer base {
   html { scroll-behavior: smooth; scroll-padding-top: 84px; }
   body { @apply bg-[#f6f8fe] font-sans text-ink antialiased; }
-  h1, h2, h3, p, li, summary { text-wrap: balance; }
+  h1, h2, h3, summary { text-wrap: balance; }
+  /* טקסט רץ זורם רגיל (30.12.2026). רק משפט קצר וממורכז מתחת לכותרת לא נגמר במילה בודדת */
+  h2 + p, p.text-center, .text-center > p { text-wrap: pretty; }
   :focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; border-radius: 8px; }
   body.hc { background: #fff; color: #000; }
   body.hc .card-glass { background: #fff; border-color: #000; }
