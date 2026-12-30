@@ -65,7 +65,7 @@ async function signOut() {
     if (!smoovAuth) return;
     try {
         await smoovAuth.signOut();
-        if (typeof DM !== 'undefined') DM.contacts = null; // the next user never sees this user's address book
+        if (typeof DM !== 'undefined') { DM.contacts = null; DM.savedSigns = null; } // the next user never sees this user's address book or signature
         closeUserDropdown();
     } catch (err) {
         console.error('Sign out error:', err);
@@ -574,4 +574,27 @@ async function firebaseDeleteContact(uid, id) {
     if (!smoovFirestoreReady || !smoovDb || !uid || !id) return false;
     try { await smoovDb.collection('smoov_users').doc(uid).collection('contacts').doc(id).delete(); return true; }
     catch (err) { console.warn('firebaseDeleteContact error:', err); return false; }
+}
+
+// Saved signature and stamp: smoov_users/{uid}/saved_signs/{signature|stamp}, private to that user (see firestore.rules).
+async function firebaseLoadSavedSigns(uid) {
+    if (!smoovFirestoreReady || !smoovDb || !uid) return null;
+    try {
+        const snap = await smoovDb.collection('smoov_users').doc(uid).collection('saved_signs').get();
+        const out = {};
+        snap.forEach(d => { const img = _smoovSafeImg(d.data().data); if (img) out[d.id] = img; });
+        return out;
+    } catch (err) { console.warn('firebaseLoadSavedSigns error:', err); return null; }
+}
+async function firebaseSaveSign(uid, kind, data) {
+    if (!smoovFirestoreReady || !smoovDb || !uid) return false;
+    try {
+        await smoovDb.collection('smoov_users').doc(uid).collection('saved_signs').doc(kind).set({ kind, data, updatedAt: new Date().toISOString() });
+        return true;
+    } catch (err) { console.warn('firebaseSaveSign error:', err); return false; }
+}
+async function firebaseDeleteSign(uid, kind) {
+    if (!smoovFirestoreReady || !smoovDb || !uid) return false;
+    try { await smoovDb.collection('smoov_users').doc(uid).collection('saved_signs').doc(kind).delete(); return true; }
+    catch (err) { console.warn('firebaseDeleteSign error:', err); return false; }
 }
