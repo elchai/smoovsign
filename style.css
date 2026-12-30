@@ -1100,10 +1100,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .google-signin-btn {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
     align-items: center;
+    justify-content: center;
+    white-space: nowrap;
     gap: 12px;
-    padding: 14px 36px;
+    padding: 14px 16px;
     border: 2px solid #e5e7eb;
     border-radius: 14px;
     background: #fff;
