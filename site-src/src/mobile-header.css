@@ -1,0 +1,42 @@
+/* כלל 15 (אלחי, 30.12.2026): בנייד הלוגו בראש העמוד ממורכז. המקור: DEV/skills/design-rules/mobile-header.css.
+   להעתיק כמו שהוא ל-src ולייבא ב-Hero.jsx. עד 768px בלבד: במחשב אין לקובץ הזה השפעה.
+   הלוגו באמצע, הכניסה למערכת (או מצב כהה) בימין, כפתור התפריט בשמאל והתפריט נפתח מתחתיו. */
+@media (max-width: 768px) {
+  header:is(.fixed, .sticky) div:has(> a:first-child):has(> div:last-child > button[aria-expanded]) { position: relative; }
+  header:is(.fixed, .sticky) div:has(> div:last-child > button[aria-expanded]) > a:first-child {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max-content;
+    max-width: none;
+    transform: translate(-50%, -50%);
+  }
+  /* שם וסלוגן: כל אחד בשורה אחת, אחרת הרוחב הריק מסיט את המרכז */
+  header:is(.fixed, .sticky) div:has(> div:last-child > button[aria-expanded]) > a:first-child span { max-width: none; white-space: nowrap; }
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child:has(> button[aria-expanded]) { display: contents; }
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child > button[aria-expanded] { margin-inline-start: auto; }
+  /* הדמו ותיאום ההדגמה נמצאים בתפריט ובפתיחה של הדף */
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child:has(> button[aria-expanded]) > :is(.btn-cta, .btn-line:not([href*='login']), .btn-wa, a[href='#join']) { display: none !important; }
+}
+@media (max-width: 639.98px) {
+  header:is(.fixed, .sticky) div:has(> div:last-child > button[aria-expanded]) > a:first-child span > span:last-child:not(:only-child, :first-child, .ms-2, [lang]) { font-size: clamp(9.5px, 2.75vw, 10.5px); }
+  /* הכניסה למערכת: אייקון ומתחתיו המילה, באותו גודל של כפתור התפריט */
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child:has(> button[aria-expanded]) > a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px !important;
+    width: 44px;
+    height: 44px;
+    padding: 0 !important;
+    border-radius: 14px;
+    font-size: 11px !important;
+    line-height: 1.1;
+  }
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child:has(> button[aria-expanded]) > a > svg { display: block; }
+  /* יש גם כפתור מצב כהה: הכניסה עוברת לתפריט, אין מקום לשניהם ליד לוגו ממורכז */
+  header:is(.fixed, .sticky) div:has(> a:first-child) > div:last-child:has(> button[aria-expanded]):has(> button:first-child:not([aria-expanded])) > a { display: none; }
+}
+@media (max-width: 389.98px) {
+  /* סלוגן ארוך: class="phone-2l" שובר אותו לשתי שורות מאוזנות במסך צר בלבד */
+  header:is(.fixed, .sticky) div:has(> div:last-child > button[aria-expanded]) > a:first-child span > span.phone-2l { max-width: 7rem; white-space: normal; text-wrap: balance; }
+}
