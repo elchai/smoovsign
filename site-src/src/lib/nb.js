@@ -28,7 +28,10 @@ function fitTitle(el) {
   const nodes = [];
   while (walker.nextNode()) if (walker.currentNode.nodeValue.trim() && !walker.currentNode.parentElement.closest(SKIP)) nodes.push(walker.currentNode);
   for (const n of nodes) { const d = done.get(n); if (d && n.nodeValue === d.out) n.nodeValue = d.src; }
-  const height = el.offsetHeight, width = el.scrollWidth;
+  // גלישה מעבר לכותרת, או יותר מ-24 פיקסלים אל השוליים של המכל שלה (כותרת ליד אייקון)
+  const over = (x, free) => Math.max(0, x.scrollWidth - x.clientWidth - free);
+  const spill = () => over(el, 2) + over(el.parentElement, 24);
+  const height = el.offsetHeight, before = spill();
   if (!height) return; // כותרת מוסתרת: אין מה למדוד
   const changed = [];
   let opening = true;
@@ -37,7 +40,7 @@ function fitTitle(el) {
     opening = SENTENCE_END.test(src.trim());
     if (out !== src) { n.nodeValue = out; done.set(n, { src, out }); changed.push(n); }
   }
-  if (changed.length && (el.offsetHeight > height || el.scrollWidth > width)) for (const n of changed) { n.nodeValue = done.get(n).src; done.delete(n); }
+  if (changed.length && (el.offsetHeight > height || spill() > before)) for (const n of changed) { n.nodeValue = done.get(n).src; done.delete(n); }
 }
 
 // השם נשמר כדי שהאתרים הקיימים יוכלו להחליף קובץ בלי לשנות קוד. עובד גם על כותרות שנטענות בהמשך.
