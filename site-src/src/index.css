@@ -63,3 +63,6 @@
   .group > .flex > .icon-box { order: 2; margin-inline-start: auto; width: 60px !important; height: 60px !important; }
   .group > .flex > .icon-box > svg { width: 32px; height: 32px; }
 }
+
+/* בלי אייקון שידור (Cast) מעל הסרטון באנדרואיד. ה-video מקבל גם disableRemotePlayback */
+video::-internal-media-controls-overlay-cast-button { display: none; }
