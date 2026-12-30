@@ -5,7 +5,9 @@
 @layer base {
   html { scroll-behavior: smooth; scroll-padding-top: 84px; }
   body { @apply bg-[#f6f8fe] font-sans text-ink antialiased; }
-  h1, h2, h3, p, li, summary { text-wrap: balance; }
+  h1, h2, h3, summary { text-wrap: balance; }
+  /* טקסט רץ זורם רגיל (30.12.2026). רק משפט קצר וממורכז מתחת לכותרת לא נגמר במילה בודדת */
+  h2 + p, p.text-center, .text-center > p { text-wrap: pretty; }
   :focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; border-radius: 8px; }
   body.hc { background: #fff; color: #000; }
   body.hc .card-glass { background: #fff; border-color: #000; }
@@ -61,3 +63,6 @@
   .group > .flex > .icon-box { order: 2; margin-inline-start: auto; width: 60px !important; height: 60px !important; }
   .group > .flex > .icon-box > svg { width: 32px; height: 32px; }
 }
+
+/* בלי אייקון שידור (Cast) מעל הסרטון באנדרואיד. ה-video מקבל גם disableRemotePlayback */
+video::-internal-media-controls-overlay-cast-button { display: none; }

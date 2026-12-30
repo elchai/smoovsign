@@ -7,7 +7,9 @@ import { STROKE, Heading, Section, Reveal } from './ui.jsx';
 const WIDE = { src: '/video/smoovsign-v3.mp4', poster: '/video/smoovsign-v3.jpg' };
 const TALL = { src: '/video/smoovsign-v3-tall.mp4', poster: '/video/smoovsign-v3-tall.jpg' };
 
-// כלל קבוע (אלחי, 29.12.2026): הכפתור אדום כל עוד הקול פועל, וחוזר לצבע הרגיל בהשתקה, בעצירה ובסוף הסרטון.
+// כלל קבוע (אלחי, 29.12.2026): הכפתור אדום כל עוד הקול פועל, וחוזר לכחול בהשתקה, בעצירה ובסוף הסרטון.
+// כחול כשהקול כבוי, אדום כשהוא פועל (אלחי, 30.12.2026), גם באתר שצבע המותג שלו אחר.
+const SOUND_OFF = '!bg-none !bg-[#2563eb] !text-white !shadow-[0_12px_30px_-8px_rgba(37,99,235,.6)] hover:!bg-[#1d4ed8] hover:!brightness-100';
 const SOUND_ON = '!bg-none !bg-[#e11d1d] !text-white !shadow-[0_12px_30px_-8px_rgba(225,29,29,.65)] hover:!bg-[#e11d1d] hover:!brightness-100';
 
 export function SystemVideo() {
@@ -42,14 +44,24 @@ export function SystemVideo() {
 
   const toggle = () => {
     const v = ref.current;
-    const on = !sound;
+    const on = !(sound && !paused);
     setLoad(true);
     v.muted = !on;
-    if (on) { v.currentTime = 0; if (!v.volume) v.volume = 1; }
+    if (on) { if (!sound) v.currentTime = 0; if (!v.volume) v.volume = 1; }
     setPaused(false);
     soundRef.current = on;
     setSound(on);
     if (load && (on || inView.current)) play();
+  };
+
+  // הסרטון נגמר עם קול: חוזר להתנגן בלי קול והכפתור חוזר לכחול
+  const finish = () => {
+    const v = ref.current;
+    v.muted = true;
+    soundRef.current = false;
+    setSound(false);
+    v.currentTime = 0;
+    if (inView.current) play();
   };
 
   // השתקה או הפעלה מהפקדים של הנגן עצמו
@@ -73,8 +85,10 @@ export function SystemVideo() {
             poster={file.poster}
             autoPlay={false}
             muted
-            loop
+            loop={!sound}
+            onEnded={finish}
             playsInline
+            disableRemotePlayback
             controls={sound}
             onPlay={() => setPaused(false)}
             onPause={() => setPaused(true)}
@@ -85,8 +99,8 @@ export function SystemVideo() {
           />
         </div>
         <div className="mt-6 text-center">
-          <button type="button" onClick={toggle} className={`btn-cta !py-3 ${on ? SOUND_ON : ''}`}>
-            {sound ? 'השתקה' : 'הפעלה עם קול'}
+          <button type="button" onClick={toggle} className={`btn-cta !py-3 ${on ? SOUND_ON : SOUND_OFF}`}>
+            {on ? 'השתקה' : 'הפעלה עם קול'}
             {/* רמקול פעיל כשהקול פועל, מושתק כשלא (אלחי, 30.12.2026) */}
             {on ? <Volume2 size={22} strokeWidth={STROKE} aria-hidden="true" /> : <VolumeX size={22} strokeWidth={STROKE} aria-hidden="true" />}
           </button>

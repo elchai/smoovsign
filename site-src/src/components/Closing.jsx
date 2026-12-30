@@ -9,10 +9,10 @@ import { WA, APP } from './Hero.jsx';
 
 export function Security() {
   const items = [
-    [ShieldCheck, 'leaf', 'קוד אימות למסמך', 'לכל מסמך נוצר קוד\nאימות שמאפשר לוודא\nשהמסמך מקורי.'],
-    [UserCheck, 'brand', 'קישור אישי לכל חותם', 'כל חותם מקבל קישור\nייחודי וחותם רק\nעל המסמך שנשלח אליו.'],
-    [KeyRound, 'coral', 'כניסה עם חשבון Google', 'השולחים נכנסים לחשבון\nבלחיצה ואפשר לוותר\nעל סיסמה נוספת.'],
-    [NotebookPen, 'brand', 'יומן פעילות והרשאות', 'כל פעולה נרשמת ביומן\nובמסלול Business מגדירים\nהרשאות לעובדים.'],
+    [ShieldCheck, 'leaf', 'קוד אימות למסמך', 'לכל מסמך נוצר קוד אימות שמאפשר לוודא שהמסמך מקורי.'],
+    [UserCheck, 'brand', 'קישור אישי לכל חותם', 'כל חותם מקבל קישור ייחודי וחותם רק על המסמך שנשלח אליו.'],
+    [KeyRound, 'coral', 'כניסה עם חשבון Google', 'השולחים נכנסים לחשבון בלחיצה ואפשר לוותר על סיסמה נוספת.'],
+    [NotebookPen, 'brand', 'יומן פעילות והרשאות', 'כל פעולה נרשמת ביומן ובמסלול Business מגדירים הרשאות לעובדים.'],
   ];
   return (
     <Section id="security" className="bg-gradient-to-b from-transparent via-brand-50/50 to-transparent">
@@ -22,7 +22,7 @@ export function Security() {
           <HoverCard key={t} delay={k * 0.07} className="p-7">
             <IconBox icon={icon} tone={tone} className="!h-14 !w-14" size={28} />
             <h3 className="mt-5 text-lg font-black text-ink">{t}</h3>
-            <p className="mt-2 whitespace-pre-line leading-relaxed text-slate-600">{d}</p>
+            <p className="mt-2 leading-relaxed text-slate-600">{d}</p>
           </HoverCard>
         ))}
       </div>
