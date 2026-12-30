@@ -2808,6 +2808,7 @@ async function openSign(docId, opts = {}) {
     const _ph = isSignLink ? _parseSignHash(location.hash) : null;
     const _rid = _ph && _ph.docId === docId ? _ph.rid : null;
     const linkR = _rid ? (doc.recipients || []).find(r => String(r.id) === String(_rid)) : null;
+    if (isSignLink) _setPublicChrome(true);
     if (linkR) {
         DM._currentSigner = linkR.name || 'חותם';
         DM._currentSignerEmail = linkR.email || (isLoggedIn ? smoovCurrentUser.email || '' : '');
@@ -2828,6 +2829,7 @@ async function openSign(docId, opts = {}) {
         const isOwner = (doc.ownerUid && doc.ownerUid === smoovCurrentUser.uid) || (!doc.ownerUid && doc.createdBy && doc.createdBy === smoovCurrentUser.email);
         if (isOwner && !opts.keepSigner) {
             // Owner view - full access (but not when coming from fill link)
+            _setPublicChrome(false);
             DM._currentSigner = null;
             DM.view = 'sign';
             render();
@@ -2929,6 +2931,49 @@ function verifySigner(docId) {
 // Track current field index for guided navigation
 if (DM._signFieldIdx == null) DM._signFieldIdx = -1;
 
+// Who is signing right now: the recipient of the personal link, otherwise the recipient with the signer's name.
+function _signerRecipientOf(doc) {
+    if (!doc || !DM._currentSigner) return null;
+    const list = doc.recipients || [];
+    return (DM._currentSignerRecipientId != null && list.find(r => String(r.id) === String(DM._currentSignerRecipientId)))
+        || list.find(r => r.name && r.name.trim() === DM._currentSigner.trim()) || null;
+}
+function _signableFields(doc) {
+    const r = _signerRecipientOf(doc);
+    return (doc.fields || []).filter(f => !f.fixed && (!r || f.assigneeId === r.id));
+}
+const _fieldEmpty = f => !f.signedValue && !f.value;
+// The main button approves once every required field is filled and no optional field is still ahead.
+function _signReady(doc) {
+    const mine = _signableFields(doc);
+    return mine.length > 0 && !mine.some((f, i) => _fieldEmpty(f) && (f.required || i > DM._signFieldIdx));
+}
+
+// 30.12.2026: a signing-date field fills itself with today's date, and the signer can tap it to change it.
+// f.autoDate marks a date nobody touched, so a signer who comes back tomorrow gets tomorrow's date.
+function _isSignDate(f) { return f.type === 'date_auto' || f.type === 'date'; }
+function _autofillSignDates(doc) {
+    const r = _signerRecipientOf(doc);
+    if (!DM._currentSigner || (r ? r.signed : (doc.recipients || []).length)) return;
+    const today = new Date().toLocaleDateString('he-IL');
+    for (const f of _signableFields(doc)) {
+        if (!_isSignDate(f) || !(_fieldEmpty(f) || (f.autoDate && f.signedValue !== today))) continue;
+        f.signedValue = today;
+        if (!f.autoDate) addAudit(doc, 'field_signed', `שדה "${f.label}" מולא אוטומטית`);
+        f.autoDate = true;
+    }
+}
+
+// A signing link shows only the signing screen, also when the browser is logged in to SmoovSign.
+function _setPublicChrome(on) {
+    const user = typeof smoovCurrentUser !== 'undefined' && smoovCurrentUser;
+    const hide = on || !user;
+    ['appTopbar', 'userMenu', 'appSidebar'].forEach(id => {
+        const n = document.getElementById(id);
+        if (n) n.style.display = hide ? 'none' : '';
+    });
+}
+
 function renderSignView(el) {
   try {
     const doc = DM.docs.find(d => d.id === DM.signDocId);
@@ -2945,8 +2990,7 @@ function renderSignView(el) {
     const isSignerView = !!DM._currentSigner;
     let signerRecipient = null;
     if (isSignerView) {
-        signerRecipient = (DM._currentSignerRecipientId != null && (doc.recipients || []).find(r => String(r.id) === String(DM._currentSignerRecipientId)))
-            || (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
+        signerRecipient = _signerRecipientOf(doc);
     }
 
     _logSignerView(doc, isSignerView, 'צפה במסמך');
@@ -3006,14 +3050,13 @@ function renderSignView(el) {
         }
     }
 
-    const myFields = isSignerView && signerRecipient
-        ? (doc.fields || []).filter(f => f.assigneeId === signerRecipient.id && !f.fixed)
-        : (doc.fields || []).filter(f => !f.fixed);
+    if (!isComplete && !isExpired) _autofillSignDates(doc);
+    const myFields = _signableFields(doc);
     const mySignedFields = myFields.filter(f => f.signedValue || f.value).length;
     const pct = myFields.length > 0 ? Math.round((mySignedFields / myFields.length) * 100) : 0;
     const signUrl = `${location.origin}${location.pathname}#sign/${doc.id}`;
     const hasFieldsToFill = myFields.length > 0;
-    const allFilled = pct === 100;
+    const allFilled = _signReady(doc);
 
     // Determine button text based on state
     let mainBtnText, mainBtnAction;
@@ -3115,13 +3158,14 @@ function renderSignView(el) {
                         const val = f.signedValue || f.value || '';
                         const isMyField = !isSignerView || !signerRecipient || f.assigneeId === signerRecipient.id;
                         const canSign = !val && !f.fixed && !isComplete && !isExpired && isMyField;
+                        const canEditDate = !!val && isSignerView && isMyField && !f.fixed && !f.value && !isComplete && !isExpired && (_isSignDate(f) || f.type === 'date_manual');
                         const showField = isMyField || val || f.fixed;
                         if (!showField) return '';
                         const typeLabels = { signature: 'שדה חתימה', date_auto: 'תאריך', date_manual: 'תאריך', fullname: 'שם מלא', id_number: 'תעודת זהות', text: 'שדה טקסט', number: 'מספר', file: 'קובץ', checkbox: '☐' };
-                        return `<div class="sign-field ${canSign ? 'mine' : ''}" data-fid="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;border-radius:8px;
+                        return `<div class="sign-field ${canSign || canEditDate ? 'mine' : ''}" data-fid="${f.id}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;border-radius:8px;
                             ${val ? `background:transparent;border:none;` : canSign ? `background:${c.bg}80;border:2px solid ${c.border};` : `background:rgba(200,200,200,0.3);border:1px dashed #ccc;`}"
-                            ${canSign ? `onclick="signField('${doc.id}',${JSON.stringify(f.id).replace(/"/g, '&quot;')})"` : ''}
-                            ${f.required && canSign ? 'title="שדה חובה"' : ''}>
+                            ${canSign || canEditDate ? `onclick="${canEditDate ? 'openDatePicker' : 'signField'}('${doc.id}',${JSON.stringify(f.id).replace(/"/g, '&quot;')})"` : ''}
+                            ${canEditDate ? 'title="אפשר ללחוץ ולשנות את התאריך"' : f.required && canSign ? 'title="שדה חובה"' : ''}>
                             ${f.signatureData ? `<img src="${f.signatureData}" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;" alt="חתימה">` :
                               f.fileData ? `<img src="${f.fileData}" style="width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;" alt="קובץ מצורף">` :
                               val ? `<span style="font-size:0.85em;font-weight:700;color:${c.text};padding:0 6px;text-align:center;width:100%;">${esc(val)}</span>` :
@@ -3235,59 +3279,27 @@ function navigateSignField(docId, direction) {
     const doc = DM.docs.find(d => d.id === docId);
     if (!doc) { console.warn('[nav] doc not found:', docId); return; }
 
-    const isSignerView = !!DM._currentSigner;
-    let signerRecipient = null;
-    if (isSignerView) {
-        signerRecipient = (DM._currentSignerRecipientId != null && (doc.recipients || []).find(r => String(r.id) === String(DM._currentSignerRecipientId)))
-            || (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim());
-    }
-
-    // Get ALL relevant fields (including signed) - stable index that doesn't shift
-    const allMyFields = (doc.fields || []).filter(f => {
-        if (f.fixed) return false;
-        if (isSignerView && signerRecipient && f.assigneeId !== signerRecipient.id) return false;
-        return true;
-    });
-
-    if (allMyFields.length === 0) return;
-
-    // Clamp index to valid range
-    if (DM._signFieldIdx < 0) DM._signFieldIdx = -1;
+    // Every field of this signer, signed ones too, so the index does not shift
+    const mine = _signableFields(doc);
+    if (mine.length === 0) return;
+    const at = DM._signFieldIdx;
 
     if (direction === 'next') {
-        // Find the next unsigned field after current index
-        let startIdx = DM._signFieldIdx + 1;
-        let found = false;
-        for (let i = startIdx; i < allMyFields.length; i++) {
-            if (!allMyFields[i].signedValue && !allMyFields[i].value) {
-                DM._signFieldIdx = i;
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            // No more unsigned fields - stay at current position
-            updateSignNavButton(docId);
-            return;
-        }
+        // 30.12.2026: the search used to run forward only. On the last field, or when an earlier one was skipped,
+        // it found nothing and the button did nothing. Now it goes round to whatever is still missing.
+        let i = mine.findIndex((f, k) => k > at && _fieldEmpty(f));
+        if (i < 0) i = mine.findIndex(f => _fieldEmpty(f) && f.required);
+        if (i < 0) { updateSignNavButton(docId); return; }
+        if (i <= at) toast(`נשאר למלא: ${mine[i].label || 'שדה חובה'}. לחיצה על השדה המסומן פותחת אותו`, 'info');
+        DM._signFieldIdx = i;
     } else {
-        // Find previous unsigned field before current index
-        let startIdx = Math.min(DM._signFieldIdx - 1, allMyFields.length - 1);
-        let found = false;
-        for (let i = startIdx; i >= 0; i--) {
-            if (!allMyFields[i].signedValue && !allMyFields[i].value) {
-                DM._signFieldIdx = i;
-                found = true;
-                break;
-            }
-        }
-        if (!found) return;
+        let i = Math.min(at, mine.length) - 1;
+        while (i >= 0 && !_fieldEmpty(mine[i])) i--;
+        if (i < 0) return;
+        DM._signFieldIdx = i;
     }
 
-    const targetField = allMyFields[DM._signFieldIdx];
-    if (targetField) {
-        highlightNextFieldById(targetField.id);
-    }
+    highlightNextFieldById(mine[DM._signFieldIdx].id);
     // Update button text without full re-render
     updateSignNavButton(docId);
 }
@@ -3298,12 +3310,8 @@ function updateSignNavButton(docId) {
     const mainBtn = document.querySelector('.sign-main-btn');
     if (!mainBtn) return;
 
-    const isSignerView = !!DM._currentSigner;
-    const signerRecipient = isSignerView ? (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim()) : null;
-    const myFields = isSignerView && signerRecipient
-        ? (doc.fields || []).filter(f => f.assigneeId === signerRecipient.id && !f.fixed)
-        : (doc.fields || []).filter(f => !f.fixed);
-    const allFilled = myFields.length > 0 && myFields.every(f => f.signedValue || f.value);
+    const myFields = _signableFields(doc);
+    const allFilled = _signReady(doc);
 
     if (allFilled) {
         mainBtn.textContent = 'אשר חתימה';
@@ -3423,10 +3431,10 @@ async function buildSignedPdf(doc) {
     }
     // Ensure images are loaded (may have been stripped from memory)
     if (!doc.docImage || (doc.pageHeights && doc.pageHeights.length > 1 && (!doc.docPages || doc.docPages.length < 2))) {
-        const imgs = await idbLoadImages(docId);
+        const imgs = await idbLoadImages(doc.id);
         if (imgs && imgs.docImage) { doc.docImage = imgs.docImage; doc.docPages = imgs.docPages || []; }
         else if (typeof _loadImageChunks === 'function') {
-            const chunks = await _loadImageChunks(doc.templateId || docId);
+            const chunks = await _loadImageChunks(doc.templateId || doc.id);
             if (chunks && chunks.docImage) { doc.docImage = chunks.docImage; doc.docPages = chunks.docPages || []; }
         }
     }
@@ -4432,9 +4440,11 @@ function openDatePicker(docId, fieldId) {
     </div>`;
     document.body.appendChild(overlay);
     overlay.onclick = e => { if (e.target === overlay) closeDatePicker(); };
-    // Set default to today
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('datePickerInput').value = today;
+    // The date already in the field, otherwise today (local date, not UTC)
+    const cur = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec((field && field.signedValue) || '');
+    const now = new Date();
+    const [d, m, y] = cur ? cur.slice(1).map(Number) : [now.getDate(), now.getMonth() + 1, now.getFullYear()];
+    document.getElementById('datePickerInput').value = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
 function closeDatePicker() {
@@ -4449,8 +4459,12 @@ function confirmDatePicker(docId, fieldId) {
     if (doc) {
         const f = (doc.fields || []).find(x => x.id === fieldId);
         if (f) {
-            const d = new Date(input.value);
-            f.signedValue = d.toLocaleDateString('he-IL');
+            const [y, m, day] = input.value.split('-').map(Number);
+            f.signedValue = new Date(y, m - 1, day).toLocaleDateString('he-IL');
+            f.autoDate = false;
+            if (doc.autoFillSame !== false) for (const x of doc.fields) {
+                if (x.autoDate && x.assigneeId === f.assigneeId && x.label === f.label) { x.signedValue = f.signedValue; x.autoDate = false; }
+            }
             addAudit(doc, 'field_signed', `שדה "${f.label}" מולא`);
             _fillSameFields(doc, f);
             save(); syncDocToFirebase(doc);
@@ -4574,13 +4588,7 @@ function confirmFilePicker(docId, fieldId) {
 
 // Guided signing: scroll to next unsigned required field
 function highlightNextField(doc) {
-    const isSignerView = !!DM._currentSigner;
-    const signerRecipient = isSignerView ? (doc.recipients || []).find(r => r.name && DM._currentSigner && r.name.trim() === DM._currentSigner.trim()) : null;
-    const unsigned = (doc.fields || []).find(f => {
-        if (f.fixed || f.signedValue || f.value || !f.required) return false;
-        if (isSignerView && signerRecipient && f.assigneeId !== signerRecipient.id) return false;
-        return true;
-    });
+    const unsigned = _signableFields(doc).find(f => f.required && _fieldEmpty(f));
     if (!unsigned) return;
     highlightNextFieldById(unsigned.id);
 }
@@ -4623,7 +4631,11 @@ function completeSign(docId) {
         const assignedFields = (doc.fields || []).filter(f => f.assigneeId === signerRecipient.id && !f.fixed);
         const myFields = assignedFields.length > 0 ? assignedFields : (doc.fields || []).filter(f => !f.fixed);
         const myUnfilled = myFields.filter(f => f.required && !f.signedValue && !f.value);
-        if (myUnfilled.length > 0) { toast(`נותרו ${myUnfilled.length} שדות חובה`, 'error'); return; }
+        if (myUnfilled.length > 0) {
+            toast(myUnfilled.length === 1 ? `נשאר למלא: ${myUnfilled[0].label || 'שדה חובה'}` : `נותרו ${myUnfilled.length} שדות חובה`, 'error');
+            highlightNextFieldById(myUnfilled[0].id);
+            return;
+        }
         if (doc.signingOrder) {
             const idx = doc.recipients.indexOf(signerRecipient);
             if (doc.recipients.slice(0, Math.max(0, idx)).some(r => !r.signed)) { toast('המסמך ממתין לחותמים הקודמים', 'error'); render(); return; }
@@ -5676,6 +5688,7 @@ function checkUrlHash() {
                     openSign(docId);
                 } else {
                     toast('המסמך לא נמצא', 'error');
+                    _setPublicChrome(false);
                     render();
                 }
             }).catch(() => {
@@ -6059,16 +6072,10 @@ function onAuthStateChanged(user) {
         save(); // Persist filtered data so localStorage stays in sync
 
         const isFillLink = hash.startsWith('#fill/');
-        if (isFillLink) {
-            // Fill-link signer: hide dashboard navigation, show only signing view
-            topbar.style.display = 'none';
-            userMenu.style.display = 'none';
-            const sidebar = document.getElementById('appSidebar');
-            if (sidebar) sidebar.style.display = 'none';
-        } else {
-            topbar.style.display = '';
-            userMenu.style.display = '';
-        }
+        // A personal link (#sign/<doc>/<recipient>) is someone's signing screen: nothing of the dashboard loads
+        // into it. The dashboard sync used to swap the open document and re-render while the signer was filling.
+        const isPersonalLink = hash.startsWith('#sign/') && !!_parseSignHash(hash).rid;
+        _setPublicChrome(isSignLink);
 
         // Update user menu
         const avatar = document.getElementById('userAvatar');
@@ -6090,7 +6097,7 @@ function onAuthStateChanged(user) {
             _smoovProfilePromise = ensureUserProfile(user);
             _smoovProfilePromise.then(profile => {
                 DM._userProfile = profile;
-                render(); // re-render with profile info (trial badge, template visibility)
+                if (!isSignLink) render(); // re-render with profile info (trial badge, template visibility)
                 maybeAskPhone(user, profile);
             });
         }
@@ -6099,7 +6106,7 @@ function onAuthStateChanged(user) {
         restoreImagesFromIDB().then(() => {
             if (!checkUrlHash()) render();
         });
-        if (!isFillLink) syncOwnerDocsFromFirebase(user.email).then(() => setTimeout(backfillCompletionMails, 4000));
+        if (!isFillLink && !isPersonalLink) syncOwnerDocsFromFirebase(user.email).then(() => setTimeout(backfillCompletionMails, 4000));
     } else if (isSignLink) {
         // Allow signing without login
         loginScreen.style.display = 'none';
