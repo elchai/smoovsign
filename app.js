@@ -3907,7 +3907,7 @@ function _showSyncRetry(doc, onSaved) {
     overlay.id = 'syncRetryModal';
     overlay.innerHTML = `<div class="modal-card" role="alertdialog" aria-labelledby="syncRetryTitle" style="max-width:400px;text-align:center;">
         <h3 id="syncRetryTitle" style="font-weight:700;margin-bottom:10px;">${canRetry ? 'השמירה עוד לא הושלמה' : 'המסמך נעול'}</h3>
-        <p style="font-size:0.9em;color:var(--text-light);line-height:1.6;margin-bottom:18px;">${esc(_syncErrorMessage())}.${canRetry ? '<br>הנתונים שמורים במכשיר הזה.' : ''}</p>
+        <p style="font-size:0.9em;color:var(--text-light);line-height:1.6;margin-bottom:18px;">${esc(_syncErrorMessage())}.${canRetry ? ' הנתונים שמורים במכשיר הזה.' : ''}</p>
         <div style="display:flex;gap:8px;justify-content:center;">
             <button class="btn btn-outline" id="_syncClose">סגור</button>
             ${canRetry ? '<button class="btn btn-primary" id="_syncRetry">נסה שוב</button>' : ''}
@@ -6121,7 +6121,7 @@ function onAuthStateChanged(user) {
                 const hint = document.createElement('div');
                 hint.className = 'fill-link-hint';
                 hint.style.cssText = 'background:var(--bg-light,#f1f5f9);padding:12px;border-radius:8px;margin-bottom:16px;font-size:0.85em;color:var(--text-light,#64748b);text-align:center;';
-                hint.innerHTML = 'נא להתחבר עם חשבון Google כדי למלא את המסמך.<br>כל משתמש מקבל עותק אישי למילוי.';
+                hint.innerHTML = 'נא להתחבר עם חשבון Google כדי למלא את המסמך. כל משתמש מקבל עותק אישי למילוי.';
                 const btn = card.querySelector('.google-signin-btn');
                 if (btn) card.insertBefore(hint, btn);
             }
