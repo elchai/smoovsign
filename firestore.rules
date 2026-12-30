@@ -136,6 +136,17 @@ service cloud.firestore {
         && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 120;
     }
 
+    // Saved signature and stamp (30.12.2026): one document each under the user's own profile. Only that user
+    // can read or write them. The image is copied into a document only when the user picks it.
+    match /smoov_users/{uid}/saved_signs/{kind} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && kind in ['signature', 'stamp']
+        && request.resource.data.keys().hasOnly(['kind', 'data', 'updatedAt'])
+        && request.resource.data.get('kind', '') == kind
+        && request.resource.data.get('data', '') is string
+        && request.resource.data.get('data', '').size() > 0 && request.resource.data.get('data', '').size() <= 300000;
+    }
+
     // Legacy read-only share links (collection is currently empty)
     match /shared_documents/{linkId} {
       allow get: if true;
