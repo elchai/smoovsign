@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { STROKE, WhatsAppIcon } from './ui.jsx';
 import PhoneMock, { PhoneChip } from './PhoneMock.jsx';
+import '../mobile-header.css';
 
 export const WA = `https://wa.me/972542012000?text=${encodeURIComponent('שלום, אשמח לשמוע פרטים על SmoovSign (סמובסיין)')}`;
 export const APP = 'https://smoovsign.com/app.html';
